@@ -106,7 +106,7 @@ def build(design):
     for li, lay in enumerate(layers):
         t = float(lay["thickness"])
         fine = 0.1 * mf
-        coarse = min(2.0 * mf, max(fine, t / 8))
+        coarse = min(1.0 * mf, max(fine, t / 8))
         graded = lay.get("x_end") not in (None, "") or lay.get("y_end") not in (None, "")
         if graded:
             coarse = min(coarse, max(fine, 0.5 * mf))

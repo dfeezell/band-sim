@@ -35,7 +35,7 @@ zooms all. Each has its own toolbar (zoom, pan, reset, PNG, SVG, CSV). Type a de
 <span class="eq">d/dx( ε dφ/dx ) = −q ( p − n + N<sub>D</sub><sup>+</sup> − N<sub>A</sub><sup>−</sup> ) + dP/dx</span>
 <p>and every band edge is E(x) = E<sub>0</sub>(x) − qφ(x), where E<sub>0</sub> is the strained band edge of the local material on
 an absolute (vacuum-like) scale. The equation is discretized by finite volumes on a mesh that is 0.1 nm fine at every interface
-and coarsens inside thick layers; each heterointerface falls on a cell face. It is solved by Newton iteration from local charge neutrality.</p>
+and coarsens to at most 1 nm inside thick layers (the field is computed on cell faces and drawn as straight segments between them); each heterointerface falls on a cell face. It is solved by Newton iteration from local charge neutrality.</p>
 <h3>Carriers and dopants</h3>
 <ul>
 <li>Fermi–Dirac statistics with parabolic bands: n = Σ N<sub>c,i</sub> F<sub>1/2</sub>((E<sub>F</sub> − E<sub>c,i</sub>)/kT), summed over
