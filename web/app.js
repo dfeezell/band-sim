@@ -408,7 +408,7 @@ function editField(it, el) {
   }
   else if (f === "graded") { if (el.checked) { it.x_end = it.x; if (S.mat[it.material].ncomp > 1) it.y_end = it.y; } else { it.x_end = null; it.y_end = null; } rerender = true; }
   else if (f === "thickness") it.thickness = Math.max(0.01, +el.value || 1);
-  else if (f === "doping_type") { it.doping_type = el.value; if (el.value !== "none" && !it.doping) it.doping = 1e18; rerender = true; }
+  else if (f === "doping_type") { it.name = retypeName(it.name, it.doping_type, el.value); it.doping_type = el.value; if (el.value !== "none" && !it.doping) it.doping = 1e18; rerender = true; }
   else if (f === "doping") { const v = Number(String(el.value).replace(/\s/g, "")); if (isFinite(v) && v >= 0) it.doping = v; else { toast("Doping must be a number such as 1e18", true); el.value = sci(it.doping); return; } }
   else if (f === "sheet_charge") { const v = Number(String(el.value).replace(/\s/g, "")); if (isFinite(v)) it.sheet_charge = v; else { toast("Sheet charge must be a number such as 1e12 or -5e11", true); el.value = sci(it.sheet_charge || 0); return; } }
   else if (f === "Ea") it.Ea = el.value === "" ? null : Math.max(0, +el.value);
@@ -697,3 +697,11 @@ function csvLayers() {
 }
 
 boot();
+
+// Keep a conventional "p-Si" / "n+ GaN" style name in step with the doping type.
+function retypeName(name, from, to) {
+  const m = /^([np])(\+*|⁺*)([-‑ ])/.exec(name || "");
+  if (!m || m[1] !== from) return name;
+  if (to === "n" || to === "p") return to + m[2] + m[3] + name.slice(m[0].length);
+  return name.slice(m[0].length);  // undoped: drop the prefix
+}
