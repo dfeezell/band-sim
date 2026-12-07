@@ -232,3 +232,7 @@ body.props-float .stack-panel { flex: 1; }
 
 /* gate controls */
 #g-gate-w input[type=range] { width: 110px; }
+
+/* doping-type badge on diagram blocks */
+.badge.dop-n { background: #1f5fae; color: #fff; font-weight: 700; }
+.badge.dop-p { background: #c8461b; color: #fff; font-weight: 700; }
