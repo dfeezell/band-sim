@@ -15,7 +15,7 @@ DEFAULTS = dict(
     substrate=dict(material="GaN", x=0.0, y=0.0),
     orientation=dict(theta=0.0),
     polarization=dict(scale=1.0, spontaneous=True, piezo=True),
-    top_contact=dict(type="ohmic", barrier=1.0, charge=0.0),
+    top_contact=dict(type="ohmic", barrier=1.0, charge=0.0, workfunction=4.08, voltage=0.0, metal="Al"),
     bottom_contact=dict(type="ohmic"),
     mesh=dict(factor=1.0),
 )
@@ -127,7 +127,7 @@ def build(design):
                          x=lay.get("x"), y=lay.get("y"), x_end=lay.get("x_end"), y_end=lay.get("y_end"),
                          start=start, end=xpos, thickness=t,
                          doping_type=lay.get("doping_type", "none"), doping=float(lay.get("doping") or 0),
-                         mid=mid))
+                         sheet=float(lay.get("sheet_charge") or 0.0), mid=mid))
 
     n = len(cells)
     xs = np.array([c[0] for c in cells])
@@ -161,7 +161,8 @@ def build(design):
             Na[i] = conc
             Ea[i] = (m["Ea"] if ion in (None, "") else float(ion)) * 1e-3
 
-    return dict(design=d, T=T, layers=info, x=xs, h=hs, layer=li, Ec=Ec, mc=mc, Ev=Ev, mv=mv,
+    first_cell = np.array([np.argmax(li == k) for k in range(len(info))])
+    return dict(design=d, T=T, layers=info, first_cell=first_cell, x=xs, h=hs, layer=li, Ec=Ec, mc=mc, Ev=Ev, mv=mv,
                 Nc=eff_dos(mc, T), Nv=eff_dos(mv, T), eps=eps, Pn=Pn, Nd=Nd, Na=Na, Ed=Ed, Ea=Ea,
                 valley_names=_names(mats, "valleys", nval), hole_names=_names(mats, "holes", nhol),
                 mats=mats, total=xpos)

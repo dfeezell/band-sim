@@ -1,13 +1,18 @@
 /* GAMMA-Band: browser front end. The physics runs in Python (band_sim/) inside Pyodide. */
 "use strict";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const PY_FILES = ["__init__.py", "constants.py", "fermi.py", "materials.py", "strain.py", "structure.py", "poisson.py", "api.py"];
 const EXAMPLES = [
   { sec: "Teaching basics", file: "si_pn_junction.band.json", label: "Si pn junction (1e17 / 1e17)" },
   { sec: "Teaching basics", file: "gaas_pn_junction.band.json", label: "GaAs pn junction, asymmetric doping" },
   { sec: "Teaching basics", file: "gaas_algaas_heterojunction.band.json", label: "n-AlGaAs / GaAs heterojunction (modulation doping)" },
   { sec: "Teaching basics", file: "gaas_schottky.band.json", label: "Schottky barrier on n-GaAs" },
+  { sec: "MOS capacitors", file: "si_mos_inversion.band.json", label: "Si MOS capacitor, Al / 5 nm SiO₂ / p-Si, inversion (V_G = 1.5 V)" },
+  { sec: "MOS capacitors", file: "si_mos_accumulation.band.json", label: "Si MOS capacitor, accumulation (V_G = −2 V)" },
+  { sec: "MOS capacitors", file: "si_mos_flatband.band.json", label: "Si MOS capacitor at flat band" },
+  { sec: "MOS capacitors", file: "si_hfo2_nmos.band.json", label: "TiN / HfO₂ / SiO₂ / p-Si high-k gate stack" },
+  { sec: "MOS capacitors", file: "gan_mos_hemt.band.json", label: "GaN MOS-HEMT: Ni / Al₂O₃ / AlGaN / GaN" },
   { sec: "GaAs and InP", file: "gaas_ingaas_qw.band.json", label: "InGaAs/GaAs quantum wells in a pin diode (compressive strain)" },
   { sec: "GaAs and InP", file: "inp_ingaasp_mqw.band.json", label: "InGaAsP/InP MQW pin (1.55 µm style)" },
   { sec: "GaAs and InP", file: "inp_ingaas_inalas_hemt.band.json", label: "InAlAs/InGaAs/InP HEMT" },
@@ -82,7 +87,9 @@ async function boot() {
     S.api = S.py.pyimport("band_sim.api");
     S.cat = call("material_catalog").materials;
     S.cat.forEach((m) => (S.mat[m.key] = m));
-    initToolbar(); initMaterialsTab();
+    S.metals = call("metals").metals;
+    initToolbar(); initStackViews(); initLayerEditor(); initMaterialsTab();
+    addPlotBar($("#plot-bands"), csvBands); addPlotBar($("#plot-carriers"), csvBands); addPlotBar($("#plot-field"), csvField); addPlotBar($("#plot-mat"), csvMat);
     $("#about").innerHTML = window.ABOUT_HTML || "";
     let restored = false;
     try { const saved = localStorage.getItem("band-design"); if (saved) { setDesign(JSON.parse(saved), false); restored = true; } } catch (e) { /* ignore */ }
@@ -102,7 +109,7 @@ function blankDesign() {
     stack: [newLayer({ name: "p-GaN", doping_type: "p", doping: 1e19, thickness: 100 }), newLayer({ name: "n-GaN", doping_type: "n", doping: 1e18, thickness: 300 })] };
 }
 function newLayer(o = {}) {
-  return Object.assign({ kind: "layer", name: "Layer", material: "GaN", x: 0, y: 0, x_end: null, y_end: null, thickness: 10, doping_type: "none", doping: 0, Ea: null, relaxed: false }, o);
+  return Object.assign({ kind: "layer", name: "Layer", material: "GaN", x: 0, y: 0, x_end: null, y_end: null, thickness: 10, doping_type: "none", doping: 0, Ea: null, relaxed: false, sheet_charge: 0 }, o);
 }
 function newGroup(o = {}) {
   return Object.assign({ kind: "group", name: "Wells", repeats: 3, children: [newLayer({ name: "Barrier", thickness: 10 }), newLayer({ name: "Well", material: "InGaN", x: 0.15, thickness: 3 })] }, o);
@@ -148,7 +155,7 @@ function matOptions(sel, filter = null) {
   sel.innerHTML = Object.entries(groups).map(([g, ms]) => `<optgroup label="${esc(g)}">${ms.map((m) => `<option value="${m.key}">${esc(m.label)}</option>`).join("")}</optgroup>`).join("");
 }
 function initToolbar() {
-  matOptions($("#g-sub"));
+  matOptions($("#g-sub"), (m) => m.crystal !== "amorph");
   $("#g-orient").innerHTML = ORIENTS.map((o) => `<option value="${o[0]}">${esc(o[1])}</option>`).join("");
   $("#example-list").innerHTML = (() => {
     let html = "", sec = null;
@@ -190,17 +197,22 @@ function initToolbar() {
   $$("#tabs button").forEach((b) => b.addEventListener("click", () => {
     $$("#tabs button").forEach((x) => x.classList.toggle("active", x === b));
     $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + b.dataset.tab));
-    if (b.dataset.tab === "bands") Plotly.Plots.resize("plot-bands");
+    if (b.dataset.tab === "bands") resizePlots();
     if (b.dataset.tab === "materials") plotMaterial();
   }));
-  ["#o-carriers", "#o-field", "#o-valleys", "#o-shade", "#o-units"].forEach((id) => $(id).addEventListener("change", plotBands));
+  ["#o-carriers", "#o-field", "#o-valleys", "#o-vac", "#o-shade", "#o-units"].forEach((id) => $(id).addEventListener("change", plotBands));
   ["#o-xmin", "#o-xmax"].forEach((id) => $(id).addEventListener("change", () => {
     const sc = $("#o-units").value === "um" ? 1000 : 1, a = $("#o-xmin").value, b = $("#o-xmax").value;
     S.design.view = { xmin: a === "" ? null : +a * sc, xmax: b === "" ? null : +b * sc };
     try { localStorage.setItem("band-design", JSON.stringify(S.design)); } catch (e) { /* ignore */ }
     plotBands();
   }));
-  window.addEventListener("resize", () => { Plotly.Plots.resize("plot-bands"); });
+  window.addEventListener("resize", resizePlots);
+  $("#g-metal").innerHTML = S.metals.map((m) => `<option value="${esc(m.name)}">${esc(m.name)} (${m.workfunction} eV)</option>`).join("") + `<option value="custom">Custom</option>`;
+  g("#g-metal", (el) => { S.design.top_contact.metal = el.value === "custom" ? "metal" : el.value; const m = S.metals.find((x) => x.name === el.value); if (m) S.design.top_contact.workfunction = m.workfunction; });
+  g("#g-wf", (el) => { S.design.top_contact.workfunction = +el.value || 4.1; S.design.top_contact.metal = "metal"; });
+  g("#g-vg", (el) => (S.design.top_contact.voltage = +el.value || 0));
+  $("#g-vg-r").addEventListener("input", () => { pushHistory(); S.design.top_contact.voltage = +$("#g-vg-r").value; $("#g-vg").value = S.design.top_contact.voltage; renderStack(); changed(false); });
 }
 function syncToolbar() {
   const d = S.design;
@@ -217,6 +229,14 @@ function syncToolbar() {
   $("#g-barrier").value = d.top_contact.barrier ?? 1.0;
   $("#g-barrier-w").style.display = d.top_contact.type === "schottky" ? "" : "none";
   $("#g-bot").value = d.bottom_contact.type || "ohmic";
+  const tc = d.top_contact, isGate = tc.type === "gate";
+  $("#g-gate-w").style.display = isGate ? "" : "none";
+  if (isGate) {
+    const known = S.metals.find((m) => m.name === tc.metal && Math.abs(m.workfunction - tc.workfunction) < 1e-9);
+    $("#g-metal").value = known ? known.name : "custom";
+    $("#g-wf").value = tc.workfunction ?? 4.08;
+    $("#g-vg").value = tc.voltage ?? 0; $("#g-vg-r").value = tc.voltage ?? 0;
+  }
   syncZoom(); syncWz();
 }
 function syncWz() {
@@ -232,7 +252,8 @@ function syncZoom() {
 /* ------------------------------------------------------------------ stack list */
 const MAT_COLORS = { GaAs: "#5c7cfa", AlAs: "#91a7ff", AlGaAs: "#74c0fc", InGaAs: "#f783ac", InAs: "#e64980", InP: "#38d9a9", InAlAs: "#63e6be",
   InGaP: "#a9e34b", AlInP: "#c0eb75", GaAsP: "#ffd43b", InAsP: "#20c997", GaP: "#fcc419", AlP: "#ffe066", InGaAsP: "#da77f2", AlGaInAs: "#b197fc",
-  GaN: "#4dabf7", AlN: "#ced4da", InN: "#f06595", AlGaN: "#a5d8ff", InGaN: "#ff8787", AlInN: "#d0bfff", AlInGaN: "#e599f7", Si: "#868e96" };
+  GaN: "#4dabf7", AlN: "#ced4da", InN: "#f06595", AlGaN: "#a5d8ff", InGaN: "#ff8787", AlInN: "#d0bfff", AlInGaN: "#e599f7", Si: "#868e96",
+  SiO2: "#ffd8a8", Si3N4: "#b2f2bb", Al2O3: "#ffec99", HfO2: "#d0bfff", ZrO2: "#99e9f2" };
 function colorOf(L) { return MAT_COLORS[L.material] || "#adb5bd"; }
 function compText(L) {
   const m = S.mat[L.material]; if (!m || !m.ncomp) return "";
@@ -250,7 +271,7 @@ function renderStack() {
   const box = $("#stack");
   const rows = [];
   const tc = S.design.top_contact;
-  rows.push(`<div class="row boundary"><span class="nm">Top surface: ${tc.type === "schottky" ? "Schottky / pinned, Φ<sub>B</sub> = " + fmt(tc.barrier) + " eV" : tc.type === "free" ? "free surface" : "ohmic contact"}</span></div>`);
+  rows.push(`<div class="row boundary">${topText()}</div>`);
   const walk = (items, path, depth) => items.forEach((it, i) => {
     const p = path.concat(i), key = p.join(".");
     const sel = S.sel && S.sel.join(".") === key ? " sel" : "";
@@ -269,7 +290,7 @@ function renderStack() {
   });
   walk(S.design.stack, [], 0);
   const sub = S.design.substrate, sm = S.mat[sub.material];
-  rows.push(`<div class="row boundary"><span class="nm">Substrate (strain reference): ${esc(sm?.label || sub.material)}${sm && sm.ncomp ? " x=" + fmt(sub.x) : ""} · bottom ${S.design.bottom_contact.type === "free" ? "free" : "ohmic"}</span></div>`);
+  rows.push(`<div class="row boundary">${subText()}</div>`);
   box.innerHTML = rows.join("");
   $$(".row[data-path]", box).forEach((r) => r.addEventListener("click", (e) => {
     if (e.target.dataset.tog) { const k = e.target.dataset.tog; S.collapsed.has(k) ? S.collapsed.delete(k) : S.collapsed.add(k); renderStack(); return; }
@@ -281,6 +302,7 @@ function renderStack() {
     g.repeats = Math.max(1, Math.min(500, Math.round(+inp.value || 1))); renderStack(); if (S.sel && S.sel.join(".") === inp.dataset.rep) renderProps(); changed(false);
   }));
   renderFoot();
+  renderDiagramView();
 }
 function flatLayers(items = S.design.stack) {
   const out = [];
@@ -359,7 +381,9 @@ function renderProps() {
       h += `<label>Concentration</label><div class="pair"><input type="text" data-f="doping" value="${sci(it.doping)}" style="width:110px"> cm⁻³</div>
         <label>Ionization energy</label><div class="pair"><input type="number" data-f="Ea" step="1" min="0" value="${it.Ea ?? ""}" placeholder="${dflt !== null ? fmt(dflt, 1) : ""}" style="width:96px"> meV <span class="hint">blank = default ${dflt !== null ? fmt(dflt, 1) + " meV" : ""}</span></div>`;
     }
-    h += `<div class="sec-h">Strain</div><label></label><label title="Unchecked: coherently strained to the substrate's in-plane lattice"><input type="checkbox" data-f="relaxed" ${it.relaxed ? "checked" : ""}> Fully relaxed (no strain, no piezoelectric charge)</label>`;
+    h += `<div class="sec-h">Interface charge</div><label title="Fixed sheet charge on the top face of this layer, e.g. oxide fixed charge Qf or surface donors (positive = positive charge)">Sheet charge</label>
+      <div class="pair"><input type="text" data-f="sheet_charge" value="${+it.sheet_charge ? sci(it.sheet_charge) : "0"}" style="width:110px"> q·cm⁻² <span class="hint">at the top of this layer</span></div>`;
+    if (S.mat[it.material]?.crystal !== "amorph") h += `<div class="sec-h">Strain</div><label></label><label title="Unchecked: coherently strained to the substrate's in-plane lattice"><input type="checkbox" data-f="relaxed" ${it.relaxed ? "checked" : ""}> Fully relaxed (no strain, no piezoelectric charge)</label>`;
     if (def) h += `<div class="full hint">Unstrained at ${fmt(+S.design.temperature, 0)} K: E<sub>g</sub> = ${fmt(def.Eg)} eV, a = ${fmt(def.a, 4)} Å${def.c ? ", c = " + fmt(def.c, 4) + " Å" : ""}, ε<sub>r</sub> = ${fmt(def.eps, 2)}</div>`;
     h += `</div>`;
     box.innerHTML = h;
@@ -386,6 +410,7 @@ function editField(it, el) {
   else if (f === "thickness") it.thickness = Math.max(0.01, +el.value || 1);
   else if (f === "doping_type") { it.doping_type = el.value; if (el.value !== "none" && !it.doping) it.doping = 1e18; rerender = true; }
   else if (f === "doping") { const v = Number(String(el.value).replace(/\s/g, "")); if (isFinite(v) && v >= 0) it.doping = v; else { toast("Doping must be a number such as 1e18", true); el.value = sci(it.doping); return; } }
+  else if (f === "sheet_charge") { const v = Number(String(el.value).replace(/\s/g, "")); if (isFinite(v)) it.sheet_charge = v; else { toast("Sheet charge must be a number such as 1e12 or -5e11", true); el.value = sci(it.sheet_charge || 0); return; } }
   else if (f === "Ea") it.Ea = el.value === "" ? null : Math.max(0, +el.value);
   else if (f === "relaxed") it.relaxed = el.checked;
   renderStack();
@@ -428,75 +453,141 @@ function solveNow() {
 function renderKpis() {
   const s = S.res.summary;
   const k = (lab, v, u = "") => `<div class="kpi"><div class="k">${lab}</div><div class="v">${v}<span class="u">${u}</span></div></div>`;
-  $("#kpis").innerHTML = [
+  const items = [
     k("Solver", s.converged ? "converged" : "NOT converged"),
     k("Electrons, total", fmt(s.ns_total), "cm⁻²"),
     k("Holes, total", fmt(s.ps_total), "cm⁻²"),
     k("Peak |field|", fmt(s.max_field / 1000, 3), "MV/cm"),
-    k("Potential drop, top → bottom", fmt(-s.potential_drop, 3), "V"),
-    k("E<sub>c</sub> − E<sub>F</sub> at surface", fmt(s.Ec_surface, 3), "eV"),
-  ].join("");
+  ];
+  if (s.gate) {
+    items.push(k("Surface potential ψ<sub>s</sub>", fmt(s.surface_potential, 3), "V"));
+    items.push(k("Semiconductor charge Q<sub>s</sub>", fmt(s.Q_semiconductor * 1e6, 3), "µC/cm²"));
+    items.push(k("E<sub>c</sub> − E<sub>F</sub> at semiconductor surface", fmt(s.Ec_semiconductor_surface, 3), "eV"));
+  } else {
+    items.push(k("Potential drop, top → bottom", fmt(-s.potential_drop, 3), "V"));
+    items.push(k("E<sub>c</sub> − E<sub>F</sub> at surface", fmt(s.Ec_surface, 3), "eV"));
+  }
+  $("#kpis").innerHTML = items.join("");
   $("#warnings").innerHTML = (S.res.warnings || []).map((w) => `<div>${esc(w)}</div>`).join("");
+}
+
+const AX = { zeroline: false, showline: true, mirror: true, linecolor: "#868e96", linewidth: 1, ticks: "outside", showgrid: true, gridcolor: "#f1f3f5" };
+function baseLayout(ytitle, um) {
+  return {
+    margin: { l: 74, r: 18, t: 12, b: 46 }, hovermode: "x unified", showlegend: true,
+    legend: { orientation: "v", x: 1, xanchor: "right", y: 1, yanchor: "top", bgcolor: "rgba(255,255,255,0.85)", bordercolor: "#dee2e6", borderwidth: 1, font: { size: 11 } },
+    font: { family: "Inter, sans-serif", size: 12 }, plot_bgcolor: "#fff", paper_bgcolor: "#fff",
+    xaxis: { ...AX, title: um ? "Depth (µm)" : "Depth (nm)" }, yaxis: { ...AX, title: ytitle },
+    shapes: [], annotations: [],
+  };
+}
+function viewRange(B, sc) {
+  const v = S.design.view || {}, g = S.res.summary.gate;
+  let lo = v.xmin ?? null, hi = v.xmax ?? null;
+  const x0 = B.x[0], x1 = B.x[B.x.length - 1];
+  if (g && (lo === null || lo <= 0)) {                 // room for the gate metal on the left
+    const span = (hi ?? x1) - (lo ?? x0);
+    lo = -0.1 * span;
+  }
+  if (lo === null && hi === null) return null;
+  return [(lo ?? x0) * sc, (hi ?? x1) * sc];
+}
+function shadeShapes(lay, sc) {
+  if (!$("#o-shade").checked) return;
+  let prev = null;
+  S.res.layers.forEach((L) => {
+    lay.shapes.push({ type: "rect", xref: "x", yref: "paper", x0: L.start * sc, x1: L.end * sc, y0: 0, y1: 1, fillcolor: colorOf(L), opacity: 0.14, line: { width: 0 }, layer: "below" });
+    const key = L.material + compText(L);
+    if (key !== prev) lay.shapes.push({ type: "line", xref: "x", yref: "paper", x0: L.start * sc, x1: L.start * sc, y0: 0, y1: 1, line: { color: "#dee2e6", width: 1 }, layer: "below" });
+    prev = key;
+  });
+}
+const PCFG = { responsive: true, displaylogo: false, displayModeBar: false, doubleClick: false };
+function react(id, traces, lay) {
+  const el = document.getElementById(id);
+  traces.forEach((t) => { if (!t.mode) t.mode = "lines"; });
+  S.syncing = true;
+  return Plotly.react(el, traces, lay, PCFG).then(() => {
+    const L = el._fullLayout; el._home = {};
+    for (const ax of Object.keys(L).filter((a) => /^[xy]axis\d*$/.test(a))) el._home[ax] = L[ax].range ? L[ax].range.slice() : null;
+    S.syncing = false;
+    bindSync(el);
+  });
 }
 function plotBands() {
   if (!S.res) return;
   const B = S.res.bands, F = S.res.field, um = $("#o-units").value === "um", sc = um ? 1e-3 : 1;
-  const xs = B.x.map((v) => v * sc);
-  const showC = $("#o-carriers").checked, showF = $("#o-field").checked, allV = $("#o-valleys").checked;
-  const rows = 1 + (showC ? 1 : 0) + (showF ? 1 : 0);
-  const gap = 0.04, mainH = rows === 1 ? 1 : rows === 2 ? 0.62 : 0.5, restH = rows === 1 ? 0 : (1 - mainH - gap * (rows - 1)) / (rows - 1);
-  const dom = []; let top = 1; dom.push([1 - mainH, 1]); top = 1 - mainH - gap;
-  for (let i = 1; i < rows; i++) { dom.push([top - restH, top]); top = top - restH - gap; }
-  const traces = [];
-  traces.push({ x: xs, y: B.Ec, name: "E<sub>c</sub>", line: { color: "#1f5fae", width: 2.2 }, hovertemplate: "E<sub>c</sub> %{y:.3f} eV<extra></extra>" });
-  traces.push({ x: xs, y: B.Ev, name: "E<sub>v</sub>", line: { color: "#d9480f", width: 2.2 }, hovertemplate: "E<sub>v</sub> %{y:.3f} eV<extra></extra>" });
-  traces.push({ x: [xs[0], xs[xs.length - 1]], y: [0, 0], name: "E<sub>F</sub>", mode: "lines", line: { color: "#495057", width: 1.3, dash: "dash" }, hoverinfo: "skip" });
+  const xs = B.x.map((v) => v * sc), allV = $("#o-valleys").checked, g = S.res.summary.gate;
+  syncZoom();
+  const rng = viewRange(B, sc);
+  // ---- bands
+  const tr = [];
+  tr.push({ x: xs, y: B.Ec, name: "E<sub>c</sub>", line: { color: "#1f5fae", width: 2.2 }, hovertemplate: "%{y:.3f} eV" });
+  tr.push({ x: xs, y: B.Ev, name: "E<sub>v</sub>", line: { color: "#d9480f", width: 2.2 }, hovertemplate: "%{y:.3f} eV" });
+  tr.push({ x: [xs[0], xs[xs.length - 1]], y: [0, 0], name: "E<sub>F</sub>", line: { color: "#495057", width: 1.3, dash: "dash" }, hoverinfo: "skip" });
+  if ($("#o-vac").checked) tr.push({ x: xs, y: B.vacuum, name: "E<sub>vac</sub>", line: { color: "#868e96", width: 1.4, dash: "dashdot" }, hovertemplate: "%{y:.3f} eV" });
   if (allV) {
     const vc = ["#1f5fae", "#4dabf7", "#15aabf"], hc = ["#d9480f", "#f59f00"];
-    B.valleys.forEach((v, i) => traces.push({ x: xs, y: v.E, name: v.name + " valley", line: { color: vc[i % 3], width: 1.2, dash: "dot" }, hovertemplate: v.name + " %{y:.3f} eV<extra></extra>" }));
-    B.holes.forEach((v, i) => traces.push({ x: xs, y: v.E, name: v.name, line: { color: hc[i % 2], width: 1.2, dash: "dot" }, hovertemplate: v.name + " %{y:.3f} eV<extra></extra>" }));
+    B.valleys.forEach((v, i) => tr.push({ x: xs, y: v.E, name: v.name + " valley", line: { color: vc[i % 3], width: 1.2, dash: "dot" }, hovertemplate: "%{y:.3f} eV" }));
+    B.holes.forEach((v, i) => tr.push({ x: xs, y: v.E, name: v.name, line: { color: hc[i % 2], width: 1.2, dash: "dot" }, hovertemplate: "%{y:.3f} eV" }));
   }
-  const lay = {
-    margin: { l: 70, r: 20, t: 30, b: 48 }, hovermode: "x unified", showlegend: true,
-    legend: { orientation: "h", y: 1.06, x: 0, font: { size: 11 } },
-    font: { family: "Inter, sans-serif", size: 12 }, plot_bgcolor: "#fff",
-    xaxis: { title: um ? "Depth (µm)" : "Depth (nm)", anchor: rows === 1 ? "y" : "y" + rows, zeroline: false, showline: true, mirror: true, linecolor: "#ced4da", ticks: "outside" },
-    yaxis: { title: "Energy (eV)", domain: dom[0], zeroline: false, showline: true, mirror: true, linecolor: "#ced4da", ticks: "outside" },
-    shapes: [], annotations: [],
-  };
-  syncZoom();
-  const v = S.design.view || {};
-  if ((v.xmin ?? null) !== null || (v.xmax ?? null) !== null) lay.xaxis.range = [(v.xmin ?? B.x[0]) * sc, (v.xmax ?? B.x[B.x.length - 1]) * sc];
-  let r = 1;
+  const lay = baseLayout("Energy (eV)", um);
+  if (rng) lay.xaxis.range = rng;
+  shadeShapes(lay, sc);
+  if (g) {
+    const left = rng ? rng[0] : -0.1 * xs[xs.length - 1];
+    lay.shapes.push({ type: "rect", xref: "x", yref: "paper", x0: left, x1: 0, y0: 0, y1: 1, fillcolor: "#adb5bd", opacity: 0.45, line: { width: 0 }, layer: "below" });
+    tr.push({ x: [left, 0], y: [g.EF_metal, g.EF_metal], name: "E<sub>F,metal</sub>", line: { color: "#212529", width: 2.4 }, hovertemplate: "%{y:.3f} eV" });
+    lay.annotations.push({ x: left / 2, y: 1, xref: "x", yref: "paper", yanchor: "top", showarrow: false, text: esc(g.metal || "metal"), font: { size: 11, color: "#343a40" } });
+    if (!rng) lay.xaxis.range = [left, xs[xs.length - 1]];
+  }
+  react("plot-bands", tr, lay);
+  // ---- carriers
+  const showC = $("#o-carriers").checked, showF = $("#o-field").checked;
+  $("#card-carriers").classList.toggle("hidden", !showC);
+  $("#card-field").classList.toggle("hidden", !showF);
   if (showC) {
-    r++;
-    const ya = "y" + r, pos = (a) => a.map((v) => (v > 1 ? v : null));
-    traces.push({ x: xs, y: pos(B.n), name: "n", yaxis: ya, line: { color: "#1f5fae", width: 1.6 }, hovertemplate: "n %{y:.3e} cm⁻³<extra></extra>" });
-    traces.push({ x: xs, y: pos(B.p), name: "p", yaxis: ya, line: { color: "#d9480f", width: 1.6 }, hovertemplate: "p %{y:.3e} cm⁻³<extra></extra>" });
-    traces.push({ x: xs, y: pos(B.Ndp), name: "N<sub>D</sub><sup>+</sup>", yaxis: ya, line: { color: "#74c0fc", width: 1, dash: "dot" }, hovertemplate: "N<sub>D</sub><sup>+</sup> %{y:.3e}<extra></extra>" });
-    traces.push({ x: xs, y: pos(B.Nam), name: "N<sub>A</sub><sup>−</sup>", yaxis: ya, line: { color: "#ffa8a8", width: 1, dash: "dot" }, hovertemplate: "N<sub>A</sub><sup>−</sup> %{y:.3e}<extra></extra>" });
-    lay["yaxis" + r] = { title: "Density (cm⁻³)", type: "log", domain: dom[r - 1], exponentformat: "power", showline: true, mirror: true, linecolor: "#ced4da", ticks: "outside", range: [10, Math.max(20, Math.ceil(Math.log10([B.n, B.p, B.Nd, B.Na].reduce((m, a) => a.reduce((q, v) => (v > q ? v : q), m), 1))) + 0.3)] };
+    const pos = (a) => a.map((v) => (v > 1 ? v : null));
+    const ct = [
+      { x: xs, y: pos(B.n), name: "n", line: { color: "#1f5fae", width: 1.8 }, hovertemplate: "%{y:.3e} cm⁻³" },
+      { x: xs, y: pos(B.p), name: "p", line: { color: "#d9480f", width: 1.8 }, hovertemplate: "%{y:.3e} cm⁻³" },
+      { x: xs, y: pos(B.Ndp), name: "N<sub>D</sub><sup>+</sup>", line: { color: "#74c0fc", width: 1.2, dash: "dot" }, hovertemplate: "%{y:.3e} cm⁻³" },
+      { x: xs, y: pos(B.Nam), name: "N<sub>A</sub><sup>−</sup>", line: { color: "#ffa8a8", width: 1.2, dash: "dot" }, hovertemplate: "%{y:.3e} cm⁻³" },
+    ];
+    const cl = baseLayout("Density (cm⁻³)", um);
+    let mx = 1; [B.n, B.p, B.Nd, B.Na].forEach((a) => a.forEach((v) => { if (v > mx) mx = v; }));
+    cl.yaxis = { ...cl.yaxis, type: "log", exponentformat: "power", range: [10, Math.max(20, Math.ceil(Math.log10(mx)) + 0.3)] };
+    if (lay.xaxis.range) cl.xaxis.range = lay.xaxis.range;
+    shadeShapes(cl, sc);
+    react("plot-carriers", ct, cl);
   }
   if (showF) {
-    r++;
-    const ya = "y" + r;
-    traces.push({ x: F.x.map((v) => v * sc), y: F.E.map((v) => v / 1000), name: "Field", yaxis: ya, line: { color: "#2b8a3e", width: 1.6, shape: "hv" }, hovertemplate: "F %{y:.3f} MV/cm<extra></extra>" });
-    lay["yaxis" + r] = { title: "Field (MV/cm)", domain: dom[r - 1], zeroline: true, zerolinecolor: "#dee2e6", showline: true, mirror: true, linecolor: "#ced4da", ticks: "outside" };
+    const ft = [{ x: F.x.map((v) => v * sc), y: F.E.map((v) => v / 1000), name: "Field", line: { color: "#2b8a3e", width: 1.8, shape: "hv" }, hovertemplate: "%{y:.3f} MV/cm" }];
+    const fl = baseLayout("Field (MV/cm)", um);
+    fl.yaxis.zeroline = true; fl.yaxis.zerolinecolor = "#ced4da";
+    fl.showlegend = false;
+    if (lay.xaxis.range) fl.xaxis.range = lay.xaxis.range;
+    shadeShapes(fl, sc);
+    react("plot-field", ft, fl);
   }
-  traces.forEach((t) => { if (!t.mode) t.mode = "lines"; t.xaxis = "x"; });
-  if ($("#o-shade").checked) {
-    let prev = null;
-    S.res.layers.forEach((L) => {
-      const col = MAT_COLORS[L.material] || "#adb5bd";
-      lay.shapes.push({ type: "rect", xref: "x", yref: "paper", x0: L.start * sc, x1: L.end * sc, y0: 0, y1: 1, fillcolor: col, opacity: 0.13, line: { width: 0 }, layer: "below" });
-      const key = L.material + compText(L);
-      if (key !== prev) lay.shapes.push({ type: "line", xref: "x", yref: "paper", x0: L.start * sc, x1: L.start * sc, y0: 0, y1: 1, line: { color: "#dee2e6", width: 1 }, layer: "below" });
-      prev = key;
-    });
-  }
-  Plotly.react("plot-bands", traces, lay, { responsive: true, displaylogo: false, toImageButtonOptions: { filename: slug() + "_bands", scale: 3 } });
 }
-
+/* zoom or pan on one depth plot moves the others with it */
+const SYNC_IDS = ["plot-bands", "plot-carriers", "plot-field"];
+function bindSync(el) {
+  if (el._syncBound || !SYNC_IDS.includes(el.id)) return;
+  el._syncBound = true;
+  el.on("plotly_relayout", (ev) => {
+    if (S.syncing) return;
+    let r = null;
+    if (ev["xaxis.range[0]"] !== undefined) r = [ev["xaxis.range[0]"], ev["xaxis.range[1]"]];
+    else if (ev["xaxis.range"]) r = ev["xaxis.range"];
+    else if (ev["xaxis.autorange"]) r = el._fullLayout.xaxis.range;
+    if (!r) return;
+    S.syncing = true;
+    Promise.all(SYNC_IDS.filter((o) => o !== el.id).map((o) => { const e = document.getElementById(o); return e.data && e.offsetParent ? Plotly.relayout(e, { "xaxis.range": r.slice() }) : null; }))
+      .finally(() => { S.syncing = false; });
+  });
+}
 /* ------------------------------------------------------------------ layer table */
 function renderLayerTable() {
   const R = S.res; if (!R) return;
@@ -527,37 +618,69 @@ function renderLayerTable() {
 
 /* ------------------------------------------------------------------ materials tab */
 function initMaterialsTab() {
-  matOptions($("#m-mat"), (m) => m.ncomp >= 1); $("#m-mat").value = "AlGaAs";
-  ["#m-mat", "#m-y", "#m-show"].forEach((id) => $(id).addEventListener("change", plotMaterial));
+  matOptions($("#m-mat")); $("#m-mat").value = "AlGaAs";
+  ["#m-mat", "#m-x", "#m-y", "#m-show"].forEach((id) => $(id).addEventListener("change", plotMaterial));
 }
 function plotMaterial() {
-  const key = $("#m-mat").value, m = S.mat[key];
+  const key = $("#m-mat").value, m = S.mat[key], T = +(S.design?.temperature || 300);
+  $("#m-x-l").style.display = m.ncomp >= 1 ? "" : "none";
   $("#m-y-l").style.display = m.ncomp >= 2 ? "" : "none";
-  let rows;
-  try { rows = call("material_curve", key, +(S.design?.temperature || 300), +$("#m-y").value || 0, 101).rows; } catch (e) { toast(e.message, true); return; }
-  const x = rows.map((r) => r.x), show = $("#m-show").value, tr = [];
-  if (show === "edges") {
-    const names = Object.keys(rows[0].valleys), col = ["#1f5fae", "#4dabf7", "#15aabf"];
-    names.forEach((n, i) => tr.push({ x, y: rows.map((r) => r.valleys[n]), name: n + " valley", line: { color: col[i % 3], width: i ? 1.4 : 2.2, dash: i ? "dot" : "solid" } }));
-    tr.push({ x, y: rows.map((r) => r.Ev), name: "E<sub>v</sub>", line: { color: "#d9480f", width: 2.2 } });
-  } else if (show === "Eg") tr.push({ x, y: rows.map((r) => r.Eg), name: "E<sub>g</sub>", line: { color: "#1f5fae", width: 2.2 } });
-  else tr.push({ x, y: rows.map((r) => r.a), name: "a", line: { color: "#2b8a3e", width: 2.2 } });
-  Plotly.react("plot-mat", tr, {
-    margin: { l: 70, r: 20, t: 20, b: 48 }, font: { family: "Inter, sans-serif", size: 12 }, hovermode: "x unified",
-    xaxis: { title: m.comp || "x", showline: true, mirror: true, linecolor: "#ced4da", ticks: "outside" },
-    yaxis: { title: show === "a" ? "a (Å)" : "Energy (eV, absolute scale)", showline: true, mirror: true, linecolor: "#ced4da", ticks: "outside" },
-  }, { responsive: true, displaylogo: false });
-  $("#mat-info").innerHTML = `<p class="note" style="padding:0">Unstrained values at ${fmt(+(S.design?.temperature || 300), 0)} K. Sources are listed under Help &amp; Theory.</p>`;
+  $("#m-show-l").style.display = m.ncomp >= 1 ? "" : "none";
+  $("#m-plot-card").style.display = m.ncomp >= 1 ? "" : "none";
+  if (m.ncomp >= 1) {
+    let rows;
+    try { rows = call("material_curve", key, T, +$("#m-y").value || 0, 101).rows; } catch (e) { toast(e.message, true); return; }
+    const x = rows.map((r) => r.x), show = $("#m-show").value, tr = [];
+    if (show === "edges") {
+      const names = Object.keys(rows[0].valleys), col = ["#1f5fae", "#4dabf7", "#15aabf"];
+      names.forEach((n, i) => tr.push({ x, y: rows.map((r) => r.valleys[n]), name: n + " valley", line: { color: col[i % 3], width: i ? 1.4 : 2.2, dash: i ? "dot" : "solid" } }));
+      tr.push({ x, y: rows.map((r) => r.Ev), name: "E<sub>v</sub>", line: { color: "#d9480f", width: 2.2 } });
+    } else if (show === "Eg") tr.push({ x, y: rows.map((r) => r.Eg), name: "E<sub>g</sub>", line: { color: "#1f5fae", width: 2.2 } });
+    else tr.push({ x, y: rows.map((r) => r.a), name: "a", line: { color: "#2b8a3e", width: 2.2 } });
+    const lay = baseLayout(show === "a" ? "a (Å)" : "Energy (eV, absolute scale)", false);
+    lay.xaxis.title = m.comp || "x";
+    react("plot-mat", tr, lay);
+  }
+  let p;
+  try { p = call("material_info", key, +$("#m-x").value || 0, +$("#m-y").value || 0, T).material; } catch (e) { toast(e.message, true); return; }
+  const row = (k, v, u = "") => `<tr><td>${k}</td><td class="n">${v}</td><td>${u}</td></tr>`;
+  let h = `<h4 class="tt" style="margin-left:0">${esc(m.label)}${m.ncomp ? ` at x = ${fmt(+$("#m-x").value || 0)}${m.ncomp > 1 ? `, y = ${fmt(+$("#m-y").value || 0)}` : ""}` : ""}, unstrained, ${fmt(T, 0)} K</h4>
+    <table class="t" style="width:auto"><tbody>`;
+  h += row("Band gap E<sub>g</sub>", fmt(p.Eg, 4), "eV");
+  p.valleys.forEach((v) => (h += row(`${v.name} valley: E − E<sub>v</sub>, DOS mass`, `${fmt(v.E - p.Ev, 4)}, ${fmt(v.m, 3)}`, "eV, m₀")));
+  p.holes.forEach((v) => (h += row(`${v.name} band DOS mass`, fmt(v.m, 3), "m₀")));
+  h += row("Electron affinity χ", fmt(p.chi, 3), "eV");
+  h += row("E<sub>c</sub>, E<sub>v</sub> (absolute scale)", `${fmt(p.Ec, 4)}, ${fmt(p.Ev, 4)}`, "eV");
+  if (p.a) h += row("Lattice constant a" + (p.c ? ", c" : ""), fmt(p.a, 5) + (p.c ? ", " + fmt(p.c, 5) : ""), "Å");
+  h += row("Static dielectric constant ε<sub>r</sub>", fmt(p.eps, 3));
+  if (p.crystal === "wz") {
+    h += row("P<sub>sp</sub>", fmt(p.Psp, 4), "C/m²");
+    h += row("e<sub>31</sub>, e<sub>33</sub>, e<sub>15</sub>", `${fmt(p.e31, 3)}, ${fmt(p.e33, 3)}, ${fmt(p.e15, 3)}`, "C/m²");
+    h += row("C<sub>11</sub>, C<sub>12</sub>, C<sub>13</sub>, C<sub>33</sub>, C<sub>44</sub>", [p.C11, p.C12, p.C13, p.C33, p.C44].map((v) => fmt(v, 1)).join(", "), "GPa");
+  } else if (p.crystal === "zb") {
+    h += row("C<sub>11</sub>, C<sub>12</sub>", `${fmt(p.C11, 1)}, ${fmt(p.C12, 1)}`, "GPa");
+    h += row("a<sub>c</sub>, a<sub>v</sub>, b (deformation potentials)", `${fmt(p.ac, 3)}, ${fmt(p.av, 3)}, ${fmt(p.b, 3)}`, "eV");
+  }
+  if (p.crystal !== "amorph") h += row("Default donor / acceptor ionization energy", `${fmt(p.Ed, 1)} / ${fmt(p.Ea, 1)}`, "meV");
+  h += `</tbody></table><p class="note" style="padding:6px 0">Sources are listed under Help &amp; Theory.</p>`;
+  $("#mat-info").innerHTML = h;
 }
 
 /* ------------------------------------------------------------------ CSV */
+function resizePlots() { ["plot-bands", "plot-carriers", "plot-field", "plot-mat"].forEach((id) => { const e = document.getElementById(id); if (e && e.data && e.offsetParent) Plotly.Plots.resize(e); }); }
+function csvMat() {
+  const el = $("#plot-mat"); if (!el.data) return;
+  const lines = [csvRow(["x", ...el.data.map((t) => t.name.replace(/<[^>]+>/g, ""))])];
+  el.data[0].x.forEach((x, i) => lines.push(csvRow([x, ...el.data.map((t) => t.y[i])])));
+  download(lines.join("\n"), $("#m-mat").value + "_vs_x.csv");
+}
 function csvRow(a) { return a.map((v) => (v === null || v === undefined ? "" : typeof v === "string" ? `"${v.replace(/"/g, '""')}"` : v)).join(","); }
 function csvBands() {
   if (!S.res) return toast("Solve first.", true);
   const B = S.res.bands;
-  const head = ["x_nm", "Ec_eV", "Ev_eV", "EF_eV", ...B.valleys.map((v) => "Ec_" + v.name + "_eV"), ...B.holes.map((h) => "Ev_" + h.name + "_eV"), "n_cm-3", "p_cm-3", "Nd+_cm-3", "Na-_cm-3", "potential_V"];
+  const head = ["x_nm", "Ec_eV", "Ev_eV", "EF_eV", "Evac_eV", ...B.valleys.map((v) => "Ec_" + v.name + "_eV"), ...B.holes.map((h) => "Ev_" + h.name + "_eV"), "n_cm-3", "p_cm-3", "Nd+_cm-3", "Na-_cm-3", "potential_V"];
   const lines = [csvRow(head)];
-  B.x.forEach((x, i) => lines.push(csvRow([x, B.Ec[i], B.Ev[i], 0, ...B.valleys.map((v) => v.E[i]), ...B.holes.map((h) => h.E[i]), B.n[i], B.p[i], B.Ndp[i], B.Nam[i], B.phi[i]])));
+  B.x.forEach((x, i) => lines.push(csvRow([x, B.Ec[i], B.Ev[i], 0, B.vacuum[i], ...B.valleys.map((v) => v.E[i]), ...B.holes.map((h) => h.E[i]), B.n[i], B.p[i], B.Ndp[i], B.Nam[i], B.phi[i]])));
   download(lines.join("\n"), slug() + "_bands.csv");
 }
 function csvField() {

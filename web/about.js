@@ -5,22 +5,26 @@ window.ABOUT_HTML = String.raw`
 quantum wells, HEMTs and tunnel junctions, in Si, GaAs- and InP-based III-V alloys and the III-nitrides. For
 III-nitrides it handles polar, semipolar and nonpolar growth orientations with adjustable polarization.
 Everything runs in your browser: the physics engine is Python (numpy) running in Pyodide.</p>
-<p><b>This is version ${"0.1"}, step 1 of the plan:</b> the self-consistent Poisson solution at thermal equilibrium
+<p><b>This is version ${"0.2"}, step 1 of the plan:</b> the self-consistent Poisson solution at thermal equilibrium
 (no applied bias). Coming next: Schrödinger–Poisson for quantum wells, then drift-diffusion under bias with
 recombination, thermionic emission and tunneling.</p>
 
 <h2>How to use it</h2>
 <ul>
-<li><b>Stack.</b> Layers are listed from the top surface down to the substrate. Use <i>＋ Group</i> for repeated
-blocks such as quantum wells: change the × number to set the repeats. ⇥ and ⇤ move a layer into or out of a group.</li>
+<li><b>Stack.</b> Layers run from the top surface down to the substrate. The <i>Diagram</i> view draws the stack as blocks
+(drag them to reorder, or drag new blocks in from the palette); the strip on the right shows the whole stack to scale. The <i>List</i>
+view is a compact table. Use <i>＋ Group</i> for repeated blocks such as quantum wells and set the × number. ⇥ and ⇤ move a layer into or
+out of a group. <i>PNG</i> / <i>SVG</i> save a labeled drawing of the stack.</li>
+<li><b>Layer editor.</b> Click a layer to open its editor in a pop-out window beside the stack (▲ ▼ or Alt+↑/↓ step through the layers,
+drag the title bar to move it, Esc closes it). <i>⇲ Dock</i> puts it back under the stack.</li>
 <li><b>Layer properties.</b> Material, composition (slider), thickness, doping and an optional linear composition
 grade. The dopant ionization energy defaults to a typical value for the material (shown in the box) and can be overridden.
 Tick <i>Fully relaxed</i> for a layer that is not strained to the substrate.</li>
 <li><b>Top bar.</b> Temperature; the substrate, which sets the in-plane lattice constant every coherent layer is strained to;
 the growth orientation (wurtzite only); a polarization scale (100 % = full theoretical charge); and the boundary conditions.</li>
 <li><b>Auto</b> re-solves after every change. Ctrl+Enter solves, Ctrl+Z / Ctrl+Y undo and redo.</li>
-<li><b>Plots.</b> Drag to zoom, double-click to reset, or type a depth range in <i>Zoom</i> (saved with the design).
-The camera icon on the plot saves a PNG. <i>File ▸ Export CSV</i> writes the data.</li>
+<li><b>Plots.</b> The band diagram, carrier densities and electric field are separate plots that share the depth axis: zooming one
+zooms all. Each has its own toolbar (zoom, pan, reset, PNG, SVG, CSV). Type a depth range in <i>Zoom</i> to keep it with the design.</li>
 <li><b>Files.</b> Designs are saved as <code>.band.json</code>. The current design is also kept in your browser between visits.</li>
 </ul>
 
@@ -46,9 +50,18 @@ linearly to 510 meV in AlN), Si in GaN 15 meV, shallow donors and acceptors in I
 <li><b>Ohmic:</b> the potential at the contact is the value that makes the adjacent material charge neutral.</li>
 <li><b>Schottky / pinned:</b> the conduction-band edge at the surface sits Φ<sub>B</sub> above E<sub>F</sub> (a metal gate or a
 surface Fermi level pinned by surface states).</li>
+<li><b>Metal gate (MOS):</b> a metal of work function Φ<sub>m</sub> at gate voltage V<sub>G</sub> (bottom contact grounded).
+Its Fermi level is at −qV<sub>G</sub> and the vacuum level at the metal surface is Φ<sub>m</sub> above it. The gate dielectric is an
+insulator layer in the stack. Because no current flows through the oxide, the semiconductor stays in equilibrium (E<sub>F</sub> flat), so
+the solution is exact for an MOS capacitor at any V<sub>G</sub>, with minority carriers in equilibrium (the low-frequency, or inversion-layer
+present, case). The KPIs give the surface potential ψ<sub>s</sub> (band bending at the semiconductor surface) and the charge in the
+semiconductor.</li>
 <li><b>Free surface:</b> zero field outside the stack. The polarization bound charge at the surface is then included, which usually
 gives very large fields: real surfaces are pinned, so use this option with care.</li>
 </ul>
+<h3>Fixed sheet charges</h3>
+<p>Each layer can carry a fixed sheet charge on its top face (in q·cm⁻²), for oxide fixed charge Q<sub>f</sub>, interface donors on
+AlGaN, or a delta-doped plane. It adds to any polarization charge on that interface.</p>
 <h3>Strain</h3>
 <p>Every layer is pseudomorphic (coherently strained) to the substrate's in-plane lattice unless it is marked relaxed, or it is a
 different crystal type from the substrate.</p>
@@ -79,9 +92,15 @@ near θ ≈ 45°, as in Romanov et al.</p>
 <tr><td>GaN, AlN, InN, AlGaN, InGaN, AlInN, AlInGaN</td><td>Gaps (Varshni) and bowing 0.8 / 1.4 / 2.5 eV</td><td>Vurgaftman and Meyer, J. Appl. Phys. 94, 3675 (2003)</td></tr>
 <tr><td></td><td>Lattice, elastic, piezoelectric constants; P<sub>sp</sub></td><td>Romanov et al. (2006), with P<sub>sp</sub> from Bernardini, Fiorentini and Vanderbilt, PRB 56, R10024 (1997)</td></tr>
 <tr><td></td><td>Band offsets: ΔE<sub>c</sub> : ΔE<sub>v</sub> = 70 : 30</td><td>common practice</td></tr>
-<tr><td>Si</td><td>Gap (Varshni), DOS masses for N<sub>c</sub>, N<sub>v</sub></td><td>Thurmond (1975); Green, J. Appl. Phys. 67, 2944 (1990)</td></tr>
+<tr><td>GaSb, AlSb, InSb, InGaSb, AlGaSb, AlInSb, InAsSb, GaAsSb, AlAsSb, AlGaAsSb, InGaAsSb</td><td>As for the other III-Vs</td><td>Vurgaftman, Meyer and Ram-Mohan (2001)</td></tr>
+<tr><td>Si, Ge, Si<sub>1−x</sub>Ge<sub>x</sub></td><td>X, L and Γ valleys (Varshni), DOS masses; electron affinities 4.05 and 4.0 eV; SiGe interpolated linearly
+(X → L crossover near x = 0.85), unstrained</td><td>Thurmond, J. Electrochem. Soc. 122, 1133 (1975); Green, J. Appl. Phys. 67, 2944 (1990); Weber and Alonso, PRB 40, 5683 (1989)</td></tr>
+<tr><td>SiO₂, Si₃N₄, Al₂O₃, HfO₂, ZrO₂</td><td>Band gap, electron affinity, static dielectric constant</td><td>Robertson, J. Vac. Sci. Technol. B 18, 1785 (2000); Eur. Phys. J. Appl. Phys. 28, 265 (2004)</td></tr>
+<tr><td>Gate metals</td><td>Work functions</td><td>Michaelson, J. Appl. Phys. 48, 4729 (1977), typical values</td></tr>
 </tbody></table>
-<p>Alloy parameters other than the gaps and offsets are interpolated linearly (Vegard's law). The <i>Materials</i> tab plots the band edges
+<p>All materials share one absolute energy scale whose zero is the vacuum level (fixed by the GaAs electron affinity, 4.07 eV, on the
+Vurgaftman valence-band-offset scale), so any combination of materials, metals and oxides lines up. The III-nitrides are placed on it
+with χ(GaN) = 4.1 eV. Alloy parameters other than the gaps and offsets are interpolated linearly (Vegard's law). The <i>Materials</i> tab plots the band edges
 versus composition.</p>
 
 <h2>Known limitations (version 0.1)</h2>
@@ -91,7 +110,7 @@ versus composition.</p>
 2DEG peaks are therefore those of bulk 3D states.</li>
 <li>Nitrides: one valence band with an effective DOS mass, and strain shifts of the band edges are not applied (the gaps with bowing are used
 as given). Polarization does include the full strain.</li>
-<li>Zinc blende is (001) only.</li>
+<li>Zinc blende is (001) only. Group IV layers (Si, Ge, SiGe) are not strained.</li>
 <li>Deep levels, traps, interface states and surface charge other than pinning are not included yet.</li>
 </ul>
 

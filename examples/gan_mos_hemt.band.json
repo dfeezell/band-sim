@@ -1,0 +1,79 @@
+{
+ "name": "GaN MOS-HEMT: Ni / Al₂O₃ / AlGaN / GaN",
+ "temperature": 300,
+ "substrate": {
+  "material": "GaN",
+  "x": 0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 0,
+  "preset": "c"
+ },
+ "polarization": {
+  "scale": 1.0,
+  "spontaneous": true,
+  "piezo": true
+ },
+ "top_contact": {
+  "type": "gate",
+  "metal": "Ni",
+  "workfunction": 5.15,
+  "voltage": 0.0,
+  "barrier": 1.0
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "Al₂O₃ gate dielectric",
+   "material": "Al2O3",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 10,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false,
+   "sheet_charge": 0
+  },
+  {
+   "kind": "layer",
+   "name": "AlGaN barrier",
+   "material": "AlGaN",
+   "x": 0.25,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 20,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false,
+   "sheet_charge": 15000000000000.0
+  },
+  {
+   "kind": "layer",
+   "name": "GaN channel",
+   "material": "GaN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 1000,
+   "doping_type": "n",
+   "doping": 1e+16,
+   "Ea": null,
+   "relaxed": false,
+   "sheet_charge": 0
+  }
+ ],
+ "view": {
+  "xmin": null,
+  "xmax": 80
+ }
+}

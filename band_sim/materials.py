@@ -52,6 +52,18 @@ ZB = {
                 EgL=3.57, aL=0.318e-3, bL=588, meG=0.22, mX=_mv(2.68, 0.155, 3), mL=_mv(1.2, 0.15, 4),
                 VBO=-1.74, g1=3.35, g2=0.71, mhh=0.63, mlh=0.20, eps=9.80, C11=1330, C12=630,
                 ac=-5.7, av=3.0, b=-1.5),
+    "GaSb": dict(a=6.0959, EgG=0.812, aG=0.417e-3, bG=140, EgX=1.141, aX=0.475e-3, bX=94,
+                 EgL=0.875, aL=0.597e-3, bL=140, meG=0.039, mX=_mv(1.51, 0.22, 3), mL=_mv(1.3, 0.10, 4),
+                 VBO=-0.03, g1=13.4, g2=4.7, mhh=0.40, mlh=0.044, eps=15.7, C11=884.2, C12=402.6,
+                 ac=-7.5, av=0.8, b=-2.0),
+    "AlSb": dict(a=6.1355, EgG=2.386, aG=0.42e-3, bG=140, EgX=1.696, aX=0.39e-3, bX=140,
+                 EgL=2.329, aL=0.58e-3, bL=140, meG=0.14, mX=_mv(1.357, 0.123, 3), mL=_mv(1.64, 0.23, 4),
+                 VBO=-0.41, g1=5.18, g2=1.19, mhh=0.90, mlh=0.13, eps=12.04, C11=876.9, C12=434.1,
+                 ac=-4.5, av=1.4, b=-1.35),
+    "InSb": dict(a=6.4794, EgG=0.235, aG=0.32e-3, bG=170, EgX=0.63, aX=0.0, bX=0,
+                 EgL=0.93, aL=0.0, bL=0, meG=0.0135, mX=_mv(1.0, 0.2, 3), mL=_mv(1.0, 0.1, 4),
+                 VBO=0.0, g1=34.8, g2=15.5, mhh=0.43, mlh=0.015, eps=16.8, C11=684.7, C12=373.5,
+                 ac=-6.94, av=0.36, b=-2.0),
 }
 
 # Ternary bowing parameters (eV), VM2001. Bowing is symmetric in x(1-x), so the pair order does not matter.
@@ -64,6 +76,12 @@ ZB_BOW = {
     frozenset(("InAs", "InP")): dict(EgG=0.10, EgX=0.27, EgL=0.27),
     frozenset(("AlP", "InP")): dict(EgG=-0.48, EgX=0.38, VBO=-0.19),
     frozenset(("AlP", "GaP")): dict(EgX=0.13),
+    frozenset(("InSb", "GaSb")): dict(EgG=0.415, EgX=0.33, EgL=0.4, meG=0.0092),
+    frozenset(("AlSb", "GaSb")): dict(),                    # Gamma bowing is composition dependent, see below
+    frozenset(("AlSb", "InSb")): dict(EgG=0.43),
+    frozenset(("InAs", "InSb")): dict(EgG=0.67, EgX=0.6, EgL=0.6, meG=0.035),
+    frozenset(("GaAs", "GaSb")): dict(EgG=1.43, EgX=1.2, EgL=1.2, VBO=-1.06),
+    frozenset(("AlAs", "AlSb")): dict(EgG=0.8, EgX=0.28, EgL=0.28, VBO=-1.71),
 }
 
 # --------------------------------------------------------------------------- wurtzite nitrides
@@ -83,11 +101,38 @@ WZ_BOW = {
     frozenset(("InN", "GaN")): 1.4,
     frozenset(("AlN", "InN")): 2.5,
 }
-GAN_VBO = -2.64   # GaN valence band on the VM scale (only matters against other material systems)
+# Absolute energy scale: the VM2001 VBO scale shifted so that the vacuum level is at VACUUM_VM
+# (fixed by the GaAs electron affinity, 4.07 eV). Electron affinity chi = VACUUM_VM - Ec.
+VACUUM_VM = 4.694
+# GaN valence band set from its electron affinity, 4.1 eV, at 300 K (Eg = 3.438 eV)
+GAN_VBO = VACUUM_VM - 4.1 - 3.438
+
+# --------------------------------------------------------------------------- insulators (amorphous)
+# Band gap, electron affinity and static dielectric constant from J. Robertson,
+# J. Vac. Sci. Technol. B 18, 1785 (2000) and Eur. Phys. J. Appl. Phys. 28, 265 (2004).
+INSULATORS = {
+    "SiO2": dict(Eg=9.0, chi=0.9, eps=3.9),
+    "Si3N4": dict(Eg=5.3, chi=2.1, eps=7.0),
+    "Al2O3": dict(Eg=8.8, chi=1.0, eps=9.0),
+    "HfO2": dict(Eg=5.8, chi=2.5, eps=25.0),
+    "ZrO2": dict(Eg=5.8, chi=2.5, eps=25.0),
+}
 
 # --------------------------------------------------------------------------- silicon
 SI = dict(a=5.431, Eg0=1.170, alpha=0.473e-3, beta=636, mX=1.09, mh=1.15, eps=11.7, VBO=-0.476,
           Ed=45.0, Ea=45.0)
+
+# Group IV: valley gaps (Varshni, eV), DOS masses, VBO on the absolute scale. Si: Thurmond (1975), Green (1990);
+# Si L and Gamma edges taken as T-independent (2.0 and 3.4 eV). Ge: Thurmond (1975), electron affinity 4.0 eV.
+# SiGe: valley gaps, masses and offsets interpolated linearly (crossover from X to L near x = 0.85, as in
+# Weber and Alonso, PRB 40, 5683 (1989)); no strain.
+IV = {
+    "Si": dict(a=5.431, X=(1.170, 0.473e-3, 636), L=(2.0, 0.0, 0), G=(3.4, 0.0, 0), mX=1.09, mL=1.0, mG=0.3,
+               mhh=0.54, mlh=0.15, mh_dos=1.15, eps=11.7, VBO=-0.476, Ed=45.0, Ea=45.0, me_qw=0.916, mhh_z=0.29, mlh_z=0.20),
+    "Ge": dict(a=5.658, X=(0.931, 0.4774e-3, 235), L=(0.7437, 0.4774e-3, 235), G=(0.8893, 0.6842e-3, 398),
+               mX=_mv(1.35, 0.29, 6), mL=_mv(1.59, 0.0815, 4), mG=0.038, mhh=0.28, mlh=0.044, mh_dos=0.29,
+               eps=16.2, VBO=VACUUM_VM - 4.0 - 0.662, Ed=12.0, Ea=11.0, me_qw=1.59, mhh_z=0.20, mlh_z=0.046),
+}
 
 
 def varshni(E0, alpha, beta, T):
@@ -112,6 +157,17 @@ CATALOG = [
     ("AlP", "AlP", "GaAs/InP (zinc blende)", "", 0),
     ("InGaAsP", "In₁₋ₓGaₓAsᵧP₁₋ᵧ", "GaAs/InP (zinc blende)", "x = Ga, y = As (x ≈ 0.47y matches InP)", 2),
     ("AlGaInAs", "AlₓGaᵧIn₁₋ₓ₋ᵧAs", "GaAs/InP (zinc blende)", "x = Al, y = Ga (x + y = 0.47 matches InP)", 2),
+    ("GaSb", "GaSb", "Antimonides (zinc blende)", "", 0),
+    ("AlSb", "AlSb", "Antimonides (zinc blende)", "", 0),
+    ("InSb", "InSb", "Antimonides (zinc blende)", "", 0),
+    ("InGaSb", "InₓGa₁₋ₓSb", "Antimonides (zinc blende)", "x = In fraction", 1),
+    ("AlGaSb", "AlₓGa₁₋ₓSb", "Antimonides (zinc blende)", "x = Al fraction", 1),
+    ("AlInSb", "Al₁₋ₓInₓSb", "Antimonides (zinc blende)", "x = In fraction", 1),
+    ("InAsSb", "InAs₁₋ₓSbₓ", "Antimonides (zinc blende)", "x = Sb fraction (0.09 matches GaSb)", 1),
+    ("GaAsSb", "GaAs₁₋ₓSbₓ", "Antimonides (zinc blende)", "x = Sb fraction (0.49 matches InP)", 1),
+    ("AlAsSb", "AlAs₁₋ₓSbₓ", "Antimonides (zinc blende)", "x = Sb fraction (0.56 matches InP, 0.92 GaSb)", 1),
+    ("AlGaAsSb", "AlₓGa₁₋ₓAsᵧSb₁₋ᵧ", "Antimonides (zinc blende)", "x = Al, y = As (y ≈ 0.08x matches GaSb)", 2),
+    ("InGaAsSb", "InₓGa₁₋ₓAsᵧSb₁₋ᵧ", "Antimonides (zinc blende)", "x = In, y = As (y ≈ 0.9x matches GaSb)", 2),
     ("GaN", "GaN", "III-nitride (wurtzite)", "", 0),
     ("AlN", "AlN", "III-nitride (wurtzite)", "", 0),
     ("InN", "InN", "III-nitride (wurtzite)", "", 0),
@@ -119,13 +175,22 @@ CATALOG = [
     ("InGaN", "InₓGa₁₋ₓN", "III-nitride (wurtzite)", "x = In fraction", 1),
     ("AlInN", "Al₁₋ₓInₓN", "III-nitride (wurtzite)", "x = In fraction (0.18 matches GaN)", 1),
     ("AlInGaN", "AlₓInᵧGa₁₋ₓ₋ᵧN", "III-nitride (wurtzite)", "x = Al, y = In", 2),
-    ("Si", "Si", "Silicon", "", 0),
+    ("Si", "Si", "Group IV (diamond)", "", 0),
+    ("Ge", "Ge", "Group IV (diamond)", "", 0),
+    ("SiGe", "Si₁₋ₓGeₓ", "Group IV (diamond)", "x = Ge fraction (unstrained)", 1),
+    ("SiO2", "SiO₂", "Insulators (gate oxides)", "", 0),
+    ("Si3N4", "Si₃N₄", "Insulators (gate oxides)", "", 0),
+    ("Al2O3", "Al₂O₃", "Insulators (gate oxides)", "", 0),
+    ("HfO2", "HfO₂", "Insulators (gate oxides)", "", 0),
+    ("ZrO2", "ZrO₂", "Insulators (gate oxides)", "", 0),
 ]
 CATALOG_KEYS = {c[0] for c in CATALOG}
 
 
 def crystal_of(key):
-    if key == "Si":
+    if key in INSULATORS:
+        return "amorph"
+    if key in ("Si", "Ge", "SiGe"):
         return "dia"
     if key.endswith("N"):
         return "wz"
@@ -153,27 +218,28 @@ def _zb_ternary(A, B, xa, T):
     if frozenset((A, B)) == frozenset(("AlAs", "GaAs")):
         xal = xa if A == "AlAs" else 1 - xa
         bow["EgG"] = -0.127 + 1.310 * xal
+    if frozenset((A, B)) == frozenset(("AlSb", "GaSb")):
+        xal = xa if A == "AlSb" else 1 - xa
+        bow["EgG"] = -0.044 + 1.22 * xal
     out = {}
     for k in pa:
         out[k] = xa * pa[k] + (1 - xa) * pb[k] - xa * (1 - xa) * bow.get(k, 0.0)
     return out
 
 
-def _zb_square(x, y, T):
-    """Ga_x In_(1-x) As_y P_(1-y) by the VM2001 four-ternary interpolation."""
+def _zb_square(x, y, T, c1="Ga", c2="In", a1="As", a2="P"):
+    """c1_x c2_(1-x) a1_y a2_(1-y) from its four ternaries (VM2001 quaternary interpolation)."""
     x = float(np.clip(x, 0, 1)); y = float(np.clip(y, 0, 1))
     den = x * (1 - x) + y * (1 - y)
     if den < 1e-12:   # a corner: a binary
-        cat = "Ga" if x > 0.5 else "In"
-        an = "As" if y > 0.5 else "P"
-        return _zb_binary_T(cat + an, T)
-    T1 = _zb_ternary("GaAs", "InAs", x, T)
-    T2 = _zb_ternary("GaP", "InP", x, T)
-    T3 = _zb_ternary("GaAs", "GaP", y, T)
-    T4 = _zb_ternary("InAs", "InP", y, T)
+        return _zb_binary_T((c1 if x > 0.5 else c2) + (a1 if y > 0.5 else a2), T)
+    Ta1 = _zb_ternary(c1 + a1, c2 + a1, x, T)
+    Ta2 = _zb_ternary(c1 + a2, c2 + a2, x, T)
+    Tc1 = _zb_ternary(c1 + a1, c1 + a2, y, T)
+    Tc2 = _zb_ternary(c2 + a1, c2 + a2, y, T)
     out = {}
-    for k in T1:
-        out[k] = (x * (1 - x) * (y * T1[k] + (1 - y) * T2[k]) + y * (1 - y) * (x * T3[k] + (1 - x) * T4[k])) / den
+    for k in Ta1:
+        out[k] = (x * (1 - x) * (y * Ta1[k] + (1 - y) * Ta2[k]) + y * (1 - y) * (x * Tc1[k] + (1 - x) * Tc2[k])) / den
     return out
 
 
@@ -220,6 +286,22 @@ def _zb_params(key, x, y, T):
         return _zb_ternary("InAs", "InP", x, T)
     if key == "InGaAsP":
         return _zb_square(x, y, T)
+    if key == "InGaSb":
+        return _zb_ternary("InSb", "GaSb", x, T)
+    if key == "AlGaSb":
+        return _zb_ternary("AlSb", "GaSb", x, T)
+    if key == "AlInSb":
+        return _zb_ternary("InSb", "AlSb", x, T)
+    if key == "InAsSb":
+        return _zb_ternary("InSb", "InAs", x, T)
+    if key == "GaAsSb":
+        return _zb_ternary("GaSb", "GaAs", x, T)
+    if key == "AlAsSb":
+        return _zb_ternary("AlSb", "AlAs", x, T)
+    if key == "AlGaAsSb":
+        return _zb_square(x, y, T, "Al", "Ga", "As", "Sb")
+    if key == "InGaAsSb":
+        return _zb_square(x, y, T, "In", "Ga", "As", "Sb")
     if key == "AlGaInAs":
         return _triangle({"AlAs": x, "GaAs": y, "InAs": 1 - x - y},
                          lambda A, B, f: _zb_ternary(A, B, f, T), lambda n: _zb_binary_T(n, T))
@@ -264,6 +346,22 @@ def _wz_params(key, x, y, T):
     p["VBO"] = GAN_VBO - (1 - NITRIDE_CB_FRACTION) * (p["Eg"] - eg_gan)
     # Donor (Si) energy: shallow up to x(Al) = 0.6, then deepening toward AlN (DX-like).
     return p
+
+
+def _iv_binary_T(name, T):
+    b = IV[name]
+    p = {k: v for k, v in b.items() if k not in ("X", "L", "G")}
+    for v in ("X", "L", "G"):
+        p["Eg" + v] = varshni(*b[v], T)
+    return p
+
+
+def _iv_params(key, x, T):
+    if key in IV:
+        return _iv_binary_T(key, T)
+    x = float(np.clip(x, 0, 1))
+    si, ge = _iv_binary_T("Si", T), _iv_binary_T("Ge", T)
+    return {k: (1 - x) * si[k] + x * ge[k] for k in si}
 
 
 # --------------------------------------------------------------------------- public: one alloy
@@ -311,22 +409,46 @@ def alloy(key, x=0.0, y=0.0, T=300.0):
             xal = 1 - x
         out["Ed"] = 15.0 + max(0.0, xal - 0.6) / 0.4 * (WZ["AlN"]["Ed"] - 15.0)
         out["Ea"] = p["Ea"]
+    elif cr == "amorph":
+        q = INSULATORS[key]
+        ec = VACUUM_VM - q["chi"]
+        out.update(a=None, c=None, eps=q["eps"])
+        out["valleys"] = [dict(name="c", E=ec, m=0.5)]
+        out["holes"] = [dict(name="h", E=ec - q["Eg"], m=1.0)]
+        out["me_qw"] = 0.5
+        out["mhh_z"] = 1.0
+        out["mlh_z"] = 1.0
+        out["Ed"] = 50.0
+        out["Ea"] = 50.0
     else:
-        Eg = varshni(SI["Eg0"], SI["alpha"], SI["beta"], T)
-        ev = SI["VBO"]
-        out.update(a=SI["a"], c=None, eps=SI["eps"])
-        out["valleys"] = [dict(name="X", E=ev + Eg, m=SI["mX"])]
-        out["holes"] = [dict(name="h", E=ev, m=SI["mh"])]
-        out["me_qw"] = 0.916    # longitudinal mass of the two [001] valleys
-        out["mhh_z"] = 0.49
-        out["mlh_z"] = 0.16
-        out["Ed"] = SI["Ed"]
-        out["Ea"] = SI["Ea"]
+        p = _iv_params(key, x, T)
+        out.update(a=p["a"], c=None, eps=p["eps"])
+        ev = p["VBO"]
+        out["valleys"] = [dict(name="X", E=ev + p["EgX"], m=p["mX"]), dict(name="L", E=ev + p["EgL"], m=p["mL"]),
+                          dict(name="Γ", E=ev + p["EgG"], m=p["mG"])]
+        if key == "Si":
+            out["holes"] = [dict(name="h", E=ev, m=p["mh_dos"])]
+        else:
+            out["holes"] = [dict(name="hh", E=ev, m=p["mhh"]), dict(name="lh", E=ev, m=p["mlh"])]
+        out["me_qw"] = p["me_qw"]
+        out["mhh_z"] = p["mhh_z"]
+        out["mlh_z"] = p["mlh_z"]
+        out["Ed"] = p["Ed"]
+        out["Ea"] = p["Ea"]
     out["Ec"] = min(v["E"] for v in out["valleys"])
     out["Ev"] = max(h["E"] for h in out["holes"])
     out["Eg"] = out["Ec"] - out["Ev"]
+    out["chi"] = VACUUM_VM - out["Ec"]
     return out
 
 
 def catalog():
     return [dict(key=k, label=l, system=s, comp=c, ncomp=n, crystal=crystal_of(k)) for k, l, s, c, n in CATALOG]
+
+
+# Gate metals: vacuum work functions (eV), typical values (H. B. Michaelson, J. Appl. Phys. 48, 4729 (1977);
+# poly-Si gates from the Si band edges).
+METALS = [
+    ("n+ poly-Si", 4.05), ("Al", 4.08), ("Ti", 4.33), ("TiN", 4.6), ("Cr", 4.5), ("W", 4.55),
+    ("Mo", 4.6), ("Cu", 4.65), ("Au", 5.1), ("Ni", 5.15), ("p+ poly-Si", 5.17), ("Pd", 5.12), ("Pt", 5.65),
+]

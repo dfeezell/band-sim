@@ -11,6 +11,7 @@ from . import materials as M
 from . import strain as S
 from .constants import Q, EPS0
 from .structure import build, with_defaults
+from .materials import VACUUM_VM
 from .poisson import solve
 
 VERSION = "0.1.0"
@@ -120,7 +121,7 @@ def equilibrium(design):
         Ev=st["Ev"].max(axis=0)[idx] - P,
         valleys=[dict(name=st["valley_names"][k], E=band(st["Ec"][k])) for k in range(nval)],
         holes=[dict(name=st["hole_names"][k], E=band(st["Ev"][k])) for k in range(nhol)],
-        vacuum=None,
+        vacuum=VACUUM_VM - P,
         n=r["n"][idx] * to_cm3, p=r["p"][idx] * to_cm3,
         Ndp=r["Ndp"][idx] * to_cm3, Nam=r["Nam"][idx] * to_cm3,
         Nd=st["Nd"][idx] * to_cm3, Na=st["Na"][idx] * to_cm3,
@@ -170,14 +171,37 @@ def equilibrium(design):
         potential_drop=float(fphi[0] - fphi[-1]),
         Ec_surface=float(Ec_all[0]), T=st["T"],
     )
+    top = with_defaults(design)["top_contact"]
+    if top.get("type") == "gate":
+        summary["gate"] = dict(EF_metal=-float(top.get("voltage", 0.0)), workfunction=float(top.get("workfunction", 4.1)),
+                               metal=top.get("metal", ""))
+        # semiconductor surface: first non-insulator cell
+        semi = [i for i, m in enumerate(st["mats"]) if m["crystal"] != "amorph"]
+        if semi:
+            i0 = semi[0]
+            summary["surface_potential"] = float(phi[i0] - neutral_ref(st, i0))
+            summary["Ec_semiconductor_surface"] = float(Ec_all[i0])
+        q_semi = Q * float(np.sum((r["p"] - r["n"] + r["Ndp"] - r["Nam"]) * st["h"] * 1e-9)) * 1e-4
+        summary["Q_semiconductor"] = q_semi            # C/cm^2 per unit area
     warnings = []
     if not r["converged"]:
         warnings.append("The Poisson solver did not fully converge; results may be inaccurate.")
     subst = with_defaults(design)["substrate"]
-    if any(m["crystal"] != M.crystal_of(subst["material"]) for m in st["mats"]):
+    if any(m["crystal"] not in (M.crystal_of(subst["material"]), "amorph") for m in st["mats"]):
         warnings.append("Some layers are a different crystal type from the substrate: they are treated as relaxed.")
     return dict(bands=bands, field=field, layers=layers, interfaces=interfaces, surface_sigma=surf,
                 summary=summary, warnings=warnings)
+
+
+def neutral_ref(st, i):
+    """Neutral (flat-band) potential of cell i's material, for the surface potential."""
+    from .poisson import neutral_phi
+    return float(neutral_phi(st, np.array([i]))[0])
+
+
+@_wrap
+def metals():
+    return dict(metals=[dict(name=n, workfunction=w) for n, w in M.METALS])
 
 
 @_wrap

@@ -14,24 +14,29 @@ while the Python engine downloads into the browser).
 
 | Step | What | State |
 |---|---|---|
-| 1 | Materials database, strain, III-nitride polarization at any orientation, Poisson at equilibrium, web page | **done (v0.1)** |
+| 1 | Materials database, strain, III-nitride polarization at any orientation, Poisson at equilibrium, MOS gates, web page | **done (v0.2)** |
 | 2 | Schrödinger–Poisson: subbands and wavefunctions in quantum wells and 2DEGs | next |
 | 3 | Bias: drift-diffusion, recombination, thermionic emission, tunneling, I–V curves | planned |
 | 4 | Validation against published cases, course examples, help pages | planned |
 
-## What version 0.1 does
+## What version 0.2 does
 
-- **Stack builder** with repeated groups (quantum wells), graded compositions, n/p doping with incomplete ionization.
+- **Stack builder** with a block-diagram view (drag and drop, to-scale strip, PNG/SVG export) and a list view; repeated groups
+  (quantum wells), graded compositions, n/p doping with incomplete ionization, fixed interface sheet charges; pop-out layer editor.
 - **Materials:** GaAs, AlAs, InAs, InP, GaP, AlP and AlGaAs, InGaAs, InAlAs, InGaP, AlInP, GaAsP, InAsP, InGaAsP, AlGaInAs
   (Vurgaftman, Meyer and Ram-Mohan 2001: Γ/X/L valleys, offsets, deformation potentials); GaN, AlN, InN, AlGaN, InGaN,
-  AlInN, AlInGaN (Vurgaftman and Meyer 2003; polarization constants as in Romanov et al. 2006); Si.
+  AlInN, AlInGaN (Vurgaftman and Meyer 2003; polarization constants as in Romanov et al. 2006); the antimonides GaSb, AlSb,
+  InSb, InGaSb, AlGaSb, AlInSb, InAsSb, GaAsSb, AlAsSb, AlGaAsSb, InGaAsSb; Si, Ge and SiGe; gate dielectrics SiO₂, Si₃N₄, Al₂O₃,
+  HfO₂, ZrO₂. All on one absolute (vacuum-referenced) energy scale.
+- **MOS gates:** metal gate with work function and gate voltage (V<sub>G</sub> slider), surface potential and semiconductor charge.
 - **Strain:** pseudomorphic to the substrate. Zinc blende (001) with hh/lh splitting; wurtzite at any inclination angle
   with the full strain tensor (Romanov et al., J. Appl. Phys. 100, 023522, 2006).
 - **Polarization:** spontaneous + piezoelectric, projected on the growth direction, interface sheet charges and bulk charge in graded layers.
 - **Poisson solver:** Fermi–Dirac statistics, multi-valley conduction band, ohmic / Schottky (pinned) / free boundaries.
-- **Outputs:** band diagram, carrier and ionized-dopant densities, electric field, layer and interface tables (strain,
+- **Outputs:** band diagram (with vacuum level and gate metal), carrier and ionized-dopant densities, electric field as separate
+  linked plots, each with zoom/pan/PNG/SVG/CSV, layer and interface tables (strain,
   polarization, sheet charges, sheet carrier densities), CSV and PNG export.
-- **Examples:** Si and GaAs pn junctions, modulation-doped AlGaAs/GaAs, Schottky barrier, InGaAs/GaAs and InGaAs/InGaAsP
+- **Examples:** Si MOS capacitors (accumulation, flat band, inversion), a TiN/HfO₂/SiO₂/Si gate stack, a GaN MOS-HEMT, Si and GaAs pn junctions, modulation-doped AlGaAs/GaAs, Schottky barrier, InGaAs/GaAs and InGaAs/InGaAsP
   quantum wells, InAlAs/InGaAs HEMT, Ga- and N-polar GaN HEMTs, InGaN LEDs on c-plane, (20-21) and m-plane,
   graded-AlGaN polarization doping and a GaN tunnel junction.
 

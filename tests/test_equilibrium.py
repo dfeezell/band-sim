@@ -191,3 +191,68 @@ def test_graded_layer_bulk_polarization_charge():
     total = sum(i["sigma_cm2"] for i in r["interfaces"])
     assert abs(total) < 1e11          # no abrupt step at the bottom of a grade that ends on GaN
     assert r["layers"][0]["ns"] > 1e12  # the graded layer holds a 3D electron gas
+
+
+# --------------------------------------------------------------------------- MOS capacitor
+def _mos(vg, wf=4.08, tox=5.0, Na=1e17, sheet=0.0):
+    return dict(substrate=dict(material="Si"), top_contact=dict(type="gate", workfunction=wf, voltage=vg),
+                stack=[dict(material="SiO2", thickness=tox),
+                       dict(material="Si", thickness=600, doping_type="p", doping=Na, Ea=0, sheet_charge=sheet)])
+
+
+def test_mos_flat_band_voltage():
+    r = solve(_mos(0.0))
+    si = M.alloy("Si")
+    Vfb = 4.08 - (si["chi"] + r["bands"]["Ec"][-1])
+    r = solve(_mos(Vfb))
+    assert abs(r["summary"]["surface_potential"]) < 1e-6
+
+
+def test_mos_inversion_charge_above_threshold():
+    """Above threshold the inversion charge grows as Cox (VG - VT)."""
+    tox, Na = 5.0, 1e17
+    r0 = solve(_mos(0.0))
+    si = M.alloy("Si")
+    kT = KB_EV * 300
+    Vfb = 4.08 - (si["chi"] + r0["bands"]["Ec"][-1])
+    phiF = r0["bands"]["Ec"][-1] - si["Eg"] / 2 + 0.0   # ~ EF - Ei (approximate midgap)
+    Cox = 3.9 * EPS0 / (tox * 1e-9)
+    n1 = solve(_mos(2.0))["layers"][1]["ns"]
+    n2 = solve(_mos(3.0))["layers"][1]["ns"]
+    slope = (n2 - n1) * 1e4 * Q / 1.0       # C/m^2 per volt
+    # the inversion-layer capacitance in series makes the slope a little smaller than Cox
+    assert 0.8 * Cox < slope < 1.0 * Cox
+
+
+def test_fixed_oxide_charge_shifts_flat_band():
+    """A positive sheet charge Qf at the oxide/Si interface shifts V_FB by -Qf/Cox."""
+    tox, Qf = 10.0, 1e12
+    si = M.alloy("Si")
+    r0 = solve(_mos(0.0, tox=tox))
+    Vfb0 = 4.08 - (si["chi"] + r0["bands"]["Ec"][-1])
+    Cox = 3.9 * EPS0 / (tox * 1e-9)
+    Vfb = Vfb0 - Qf * 1e4 * Q / Cox
+    r = solve(_mos(Vfb, tox=tox, sheet=Qf))
+    assert abs(r["summary"]["surface_potential"]) < 1e-3     # sheet charge is shared by the two cells at the face
+
+
+def test_antimonides_and_group_iv():
+    assert M.alloy("GaSb")["Eg"] == pytest.approx(0.727, abs=0.01)
+    assert M.alloy("InSb")["Eg"] == pytest.approx(0.174, abs=0.01)
+    assert M.alloy("AlSb")["Eg"] == pytest.approx(1.62, abs=0.02)        # indirect (X)
+    assert M.alloy("Ge")["Eg"] == pytest.approx(0.66, abs=0.01)          # indirect (L)
+    ge = M.alloy("Ge")
+    assert ge["Ec"] == min(v["E"] for v in ge["valleys"] if v["name"] == "L")
+    assert M.alloy("InAsSb", 0.09)["a"] == pytest.approx(M.alloy("GaSb")["a"], rel=1e-3)
+    assert M.alloy("GaAsSb", 0.49)["a"] == pytest.approx(M.alloy("InP")["a"], rel=1e-3)
+    assert M.alloy("Si")["chi"] == pytest.approx(4.05, abs=0.01)
+    assert M.alloy("GaAs")["chi"] == pytest.approx(4.07, abs=0.01)
+
+
+def test_ge_pn_junction_converges():
+    d = dict(substrate=dict(material="Ge"), stack=[
+        dict(material="Ge", thickness=300, doping_type="p", doping=1e17),
+        dict(material="Ge", thickness=300, doping_type="n", doping=1e17)])
+    r = solve(d)
+    Ec = np.array(r["bands"]["Ec"], dtype=float)
+    assert 0.4 < Ec[0] - Ec[-1] < 0.66

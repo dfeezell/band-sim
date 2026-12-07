@@ -8,7 +8,7 @@
 <meta name="description" content="Browser-based 1D semiconductor band diagram simulator: heterostructures, pn junctions, quantum wells, III-nitride polarization at any orientation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="web/app.css?v=0.1.0">
+<link rel="stylesheet" href="web/app.css?v=0.2.0">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 </head>
@@ -54,8 +54,11 @@
     <label class="tb wz-only" title="Scale applied to all polarization charges (100% = full theoretical value)">Pol.
       <input type="number" id="g-pscale" min="0" max="200" step="5" style="width:58px">%</label>
     <label class="tb" title="Boundary condition at the top surface">Top
-      <select id="g-top"><option value="ohmic">Ohmic</option><option value="schottky">Schottky / pinned</option><option value="free">Free surface</option></select>
+      <select id="g-top"><option value="ohmic">Ohmic</option><option value="schottky">Schottky / pinned</option><option value="gate">Metal gate (MOS)</option><option value="free">Free surface</option></select>
       <span id="g-barrier-w"><input type="number" id="g-barrier" step="0.05" style="width:58px"> eV</span></label>
+    <span class="tb" id="g-gate-w" title="Gate metal (work function) and gate voltage relative to the grounded bottom contact">
+      <select id="g-metal"></select> Φ<sub>m</sub> <input type="number" id="g-wf" step="0.01" style="width:60px"> eV
+      V<sub>G</sub> <input type="range" id="g-vg-r" min="-5" max="5" step="0.05"><input type="number" id="g-vg" step="0.1" style="width:60px"> V</span>
     <label class="tb" title="Boundary condition at the bottom">Bottom
       <select id="g-bot"><option value="ohmic">Ohmic</option><option value="free">Free</option></select></label>
   </div>
@@ -67,6 +70,7 @@
     <div class="panel stack-panel">
       <div class="panel-head">
         <h2 id="design-name" contenteditable="true" spellcheck="false">Untitled</h2>
+        <div class="seg" id="view-seg" title="Show the stack as a drawing you can drag blocks into, or as a list"><button data-view="diagram">▤ Diagram</button><button data-view="list">☰ List</button></div>
         <div class="stack-tools">
           <button class="icon" data-act="add-layer" title="Add a layer below the selection">＋ Layer</button>
           <button class="icon" data-act="add-group" title="Add a repeated group (e.g. quantum wells) below the selection">＋ Group</button>
@@ -76,10 +80,12 @@
           <button class="icon" data-act="indent" title="Move into the group above">⇥</button>
           <button class="icon" data-act="outdent" title="Move out of its group">⇤</button>
           <button class="icon danger" data-act="del" title="Delete">✕</button>
+          <span class="spacer"></span><span id="dg-ctrls" class="dg-ctrls"></span>
         </div>
       </div>
       <div class="stack-cols"><span>Layer (top surface first)</span><span>Material</span><span class="r">d (nm)</span><span class="r">Doping (cm⁻³)</span></div>
       <div id="stack" class="stack"></div>
+      <div id="stack-diagram" class="stack-diagram"></div>
       <div class="stack-foot" id="stack-foot"></div>
     </div>
     <div class="panel props-panel">
@@ -101,16 +107,20 @@
         <label><input type="checkbox" id="o-carriers" checked> Carriers</label>
         <label><input type="checkbox" id="o-field"> Electric field</label>
         <label><input type="checkbox" id="o-valleys" title="Show every conduction valley (Γ, X, L) and both hole bands (hh, lh)"> All valleys and hole bands</label>
+        <label><input type="checkbox" id="o-vac" title="Vacuum level (electron affinity above E_c)"> Vacuum level</label>
         <label><input type="checkbox" id="o-shade" checked> Shade layers</label>
         <label>x axis <select id="o-units"><option value="nm">nm</option><option value="um">µm</option></select></label>
         <label>Zoom <input type="number" id="o-xmin" placeholder="from" step="any"> to <input type="number" id="o-xmax" placeholder="to" step="any"></label>
         <span class="spacer"></span>
         <span class="status" id="status"></span>
-        <button class="btn sm" data-act="csv-bands">CSV</button>
       </div>
       <div id="warnings" class="warnings"></div>
       <div id="kpis" class="kpis"></div>
-      <div id="plot-bands" class="plot"></div>
+      <div class="cards">
+        <div class="card"><div class="card-head"><h4>Band diagram</h4></div><div id="plot-bands" class="plot"></div></div>
+        <div class="card" id="card-carriers"><div class="card-head"><h4>Carrier and ionized dopant densities</h4></div><div id="plot-carriers" class="plot"></div></div>
+        <div class="card" id="card-field"><div class="card-head"><h4>Electric field</h4></div><div id="plot-field" class="plot"></div></div>
+      </div>
       <p class="note">Energies are relative to the Fermi level (E<sub>F</sub> = 0, thermal equilibrium). Depth is measured from the top surface; growth runs from right to left.</p>
     </div>
 
@@ -121,10 +131,11 @@
     <div class="tab" id="tab-materials">
       <div class="plot-opts">
         <label>Material <select id="m-mat"></select></label>
+        <label id="m-x-l" title="Composition for the property table">x <input type="number" id="m-x" value="0.3" min="0" max="1" step="0.01"></label>
         <label id="m-y-l">y <input type="number" id="m-y" value="0" min="0" max="1" step="0.01"></label>
-        <label>Show <select id="m-show"><option value="edges">Band edges (Γ, X, L, valence)</option><option value="Eg">Band gap</option><option value="a">Lattice constant</option></select></label>
+        <label id="m-show-l">Plot <select id="m-show"><option value="edges">Band edges (Γ, X, L, valence)</option><option value="Eg">Band gap</option><option value="a">Lattice constant</option></select></label>
       </div>
-      <div id="plot-mat" class="plot short"></div>
+      <div class="cards" id="m-plot-card"><div class="card"><div class="card-head"><h4>Material parameters versus composition</h4></div><div id="plot-mat" class="plot short"></div></div></div>
       <div id="mat-info" class="table-wrap"></div>
     </div>
 
@@ -135,7 +146,9 @@
 <div class="loading" id="loading"><div class="spinner"></div><div id="loading-msg">Loading the Python engine (about 10 s the first time)…</div></div>
 <div class="toast" id="toast"></div>
 
-<script src="web/about.js?v=0.1.0"></script>
-<script src="web/app.js?v=0.1.0"></script>
+<script src="web/about.js?v=0.2.0"></script>
+<script src="web/stackviz.js?v=0.2.0"></script>
+<script src="web/editor.js?v=0.2.0"></script>
+<script src="web/app.js?v=0.2.0"></script>
 </body>
 </html>

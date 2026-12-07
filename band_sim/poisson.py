@@ -12,6 +12,7 @@ Newton iteration with a tridiagonal Jacobian and step limiting, started from loc
 import numpy as np
 
 from .constants import Q, KB_EV, EPS0
+from .materials import VACUUM_VM
 from .fermi import fd_half, fd_half_deriv
 
 G_D, G_A = 2.0, 4.0
@@ -93,6 +94,9 @@ def boundary_values(st):
         phiT = float(neutral_phi(st, first)[0])
     elif top.get("type") == "schottky":
         phiT = float(st["Ec"][:, 0].min() - float(top.get("barrier", 1.0)))
+    elif top.get("type") == "gate":
+        # metal Fermi level at -qVG: vacuum level at the metal surface = EF,m + work function
+        phiT = float(VACUUM_VM - float(top.get("workfunction", 4.1)) + float(top.get("voltage", 0.0)))
     if bot.get("type", "ohmic") == "ohmic":
         phiB = float(neutral_phi(st, last)[0])
     elif bot.get("type") == "schottky":
@@ -106,6 +110,17 @@ def sheet_charges(st, phiT, phiB):
     interior = Pn[1:] - Pn[:-1]           # deeper minus shallower (growth is along -x)
     top = Pn[0] if phiT is None else 0.0
     bot = -Pn[-1] if phiB is None else 0.0
+    # user-defined fixed sheet charges (q cm^-2) at the top face of each layer
+    for k, L in enumerate(st["layers"]):
+        s = L.get("sheet", 0.0) * Q * 1e4
+        if not s:
+            continue
+        f = st["first_cell"][k]
+        if f == 0:
+            top += s if phiT is None else 0.0
+        else:
+            interior = interior.copy()
+            interior[f - 1] += s
     return interior, top, bot
 
 

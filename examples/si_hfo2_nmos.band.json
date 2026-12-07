@@ -1,0 +1,79 @@
+{
+ "name": "TiN / HfO₂ / SiO₂ interlayer / p-Si high-k gate stack",
+ "temperature": 300,
+ "substrate": {
+  "material": "Si",
+  "x": 0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 0,
+  "preset": "c"
+ },
+ "polarization": {
+  "scale": 1.0,
+  "spontaneous": true,
+  "piezo": true
+ },
+ "top_contact": {
+  "type": "gate",
+  "metal": "TiN",
+  "workfunction": 4.6,
+  "voltage": 1.0,
+  "barrier": 1.0
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "HfO₂",
+   "material": "HfO2",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 3,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false,
+   "sheet_charge": 0
+  },
+  {
+   "kind": "layer",
+   "name": "SiO₂ interlayer",
+   "material": "SiO2",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 0.8,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false,
+   "sheet_charge": 0
+  },
+  {
+   "kind": "layer",
+   "name": "p-Si body",
+   "material": "Si",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 500,
+   "doping_type": "p",
+   "doping": 3e+17,
+   "Ea": null,
+   "relaxed": false,
+   "sheet_charge": 0
+  }
+ ],
+ "view": {
+  "xmin": null,
+  "xmax": 100
+ }
+}
