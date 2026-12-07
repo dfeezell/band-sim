@@ -8,7 +8,7 @@
 <meta name="description" content="Browser-based 1D semiconductor band diagram simulator: heterostructures, pn junctions, quantum wells, III-nitride polarization at any orientation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="web/app.css?v=0.2.4">
+<link rel="stylesheet" href="web/app.css?v=0.2.5">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 </head>
@@ -105,7 +105,7 @@
     <div class="tab active" id="tab-bands">
       <div class="plot-opts">
         <label><input type="checkbox" id="o-carriers" checked> Carriers</label>
-        <label><input type="checkbox" id="o-field"> Electric field</label>
+        <label><input type="checkbox" id="o-field" checked> Electric field</label>
         <label><input type="checkbox" id="o-valleys" title="Show every conduction valley (Γ, X, L) and both hole bands (hh, lh)"> All valleys and hole bands</label>
         <label><input type="checkbox" id="o-vac" title="Vacuum level (electron affinity above E_c)"> Vacuum level</label>
         <label><input type="checkbox" id="o-shade" checked> Shade layers</label>
@@ -146,9 +146,9 @@
 <div class="loading" id="loading"><div class="spinner"></div><div id="loading-msg">Loading the Python engine (about 10 s the first time)…</div></div>
 <div class="toast" id="toast"></div>
 
-<script src="web/about.js?v=0.2.4"></script>
-<script src="web/stackviz.js?v=0.2.4"></script>
-<script src="web/editor.js?v=0.2.4"></script>
-<script src="web/app.js?v=0.2.4"></script>
+<script src="web/about.js?v=0.2.5"></script>
+<script src="web/stackviz.js?v=0.2.5"></script>
+<script src="web/editor.js?v=0.2.5"></script>
+<script src="web/app.js?v=0.2.5"></script>
 </body>
 </html>
