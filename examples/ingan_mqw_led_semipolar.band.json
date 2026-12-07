@@ -1,0 +1,123 @@
+{
+ "name": "InGaN/GaN MQW LED, semipolar (20-21)",
+ "temperature": 300,
+ "substrate": {
+  "material": "GaN",
+  "x": 0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 75.09,
+  "preset": "s2021"
+ },
+ "polarization": {
+  "scale": 1.0,
+  "spontaneous": true,
+  "piezo": true
+ },
+ "top_contact": {
+  "type": "ohmic",
+  "barrier": 1.0
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "p-GaN",
+   "material": "GaN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 100,
+   "doping_type": "p",
+   "doping": 2e+19,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "p-AlGaN EBL",
+   "material": "AlGaN",
+   "x": 0.2,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 20,
+   "doping_type": "p",
+   "doping": 2e+19,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "GaN barrier",
+   "material": "GaN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 10,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "group",
+   "name": "MQW",
+   "repeats": 5,
+   "children": [
+    {
+     "kind": "layer",
+     "name": "InGaN well",
+     "material": "InGaN",
+     "x": 0.15,
+     "y": 0,
+     "x_end": null,
+     "y_end": null,
+     "thickness": 3,
+     "doping_type": "none",
+     "doping": 0,
+     "Ea": null,
+     "relaxed": false
+    },
+    {
+     "kind": "layer",
+     "name": "GaN barrier",
+     "material": "GaN",
+     "x": 0,
+     "y": 0,
+     "x_end": null,
+     "y_end": null,
+     "thickness": 10,
+     "doping_type": "none",
+     "doping": 0,
+     "Ea": null,
+     "relaxed": false
+    }
+   ]
+  },
+  {
+   "kind": "layer",
+   "name": "n-GaN",
+   "material": "GaN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 500,
+   "doping_type": "n",
+   "doping": 5e+18,
+   "Ea": null,
+   "relaxed": false
+  }
+ ],
+ "notes": "",
+ "view": {
+  "xmin": 60,
+  "xmax": 230
+ }
+}

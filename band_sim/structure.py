@@ -1,0 +1,209 @@
+"""Turn a design (JSON-like dict) into a 1D mesh of cells with material properties.
+
+Position x is depth below the top surface (nm), increasing toward the substrate. Growth runs
+from the substrate toward the surface, i.e. along -x. Each cell lies entirely inside one layer,
+so heterointerfaces always fall on cell faces.
+"""
+import numpy as np
+
+from . import materials as M
+from . import strain as S
+from .constants import eff_dos
+
+DEFAULTS = dict(
+    name="Untitled", temperature=300.0,
+    substrate=dict(material="GaN", x=0.0, y=0.0),
+    orientation=dict(theta=0.0),
+    polarization=dict(scale=1.0, spontaneous=True, piezo=True),
+    top_contact=dict(type="ohmic", barrier=1.0, charge=0.0),
+    bottom_contact=dict(type="ohmic"),
+    mesh=dict(factor=1.0),
+)
+
+
+def with_defaults(design):
+    d = dict(design)
+    for k, v in DEFAULTS.items():
+        if isinstance(v, dict):
+            d[k] = {**v, **(design.get(k) or {})}
+        elif k not in d or d[k] is None:
+            d[k] = v
+    d.setdefault("stack", [])
+    return d
+
+
+def flatten(items, prefix=""):
+    """Expand groups (repeated N times) into a flat list of layers, top to bottom."""
+    out = []
+    for it in items:
+        if it.get("kind") == "group":
+            n = max(1, int(it.get("repeats", 1)))
+            for r in range(n):
+                tag = f"{prefix}{it.get('name', 'Group')}" + (f" #{r + 1}" if n > 1 else "")
+                out.extend(flatten(it.get("children", []), tag + " / "))
+        else:
+            lay = dict(it)
+            lay["_label"] = prefix + str(it.get("name", it.get("material", "")))
+            out.append(lay)
+    return out
+
+
+def _cell_sizes(t, fine, coarse, ratio=1.2):
+    """Cell sizes for a layer of thickness t: `fine` at both faces, growing by `ratio` up to `coarse`."""
+    if t <= 0:
+        return np.array([])
+    if t <= 4 * fine:
+        n = max(2, int(np.ceil(t / fine)))
+        return np.full(n, t / n)
+    half = []
+    s, h = 0.0, fine
+    while s + h < t / 2:
+        half.append(h); s += h
+        h = min(h * ratio, coarse)
+    rem = t - 2 * s
+    mid = [rem] if rem > 0 else []
+    if mid and mid[0] > coarse:
+        k = int(np.ceil(mid[0] / coarse))
+        mid = [mid[0] / k] * k
+    sizes = np.array(half + mid + half[::-1])
+    return sizes * (t / sizes.sum())
+
+
+def layer_material(lay, f, T):
+    """Alloy parameters at fractional position f (0 top, 1 bottom) inside a layer, with grading."""
+    x0 = float(lay.get("x") or 0.0)
+    y0 = float(lay.get("y") or 0.0)
+    x1 = lay.get("x_end")
+    y1 = lay.get("y_end")
+    x = x0 if x1 in (None, "") else x0 + (float(x1) - x0) * f
+    y = y0 if y1 in (None, "") else y0 + (float(y1) - y0) * f
+    return M.alloy(lay["material"], x, y, T)
+
+
+def build(design):
+    """Return a dict of per-cell arrays and per-layer info."""
+    d = with_defaults(design)
+    T = float(d["temperature"])
+    layers = flatten(d["stack"])
+    if not layers:
+        raise ValueError("The stack is empty: add at least one layer.")
+    for lay in layers:
+        if float(lay.get("thickness", 0)) <= 0:
+            raise ValueError(f"Layer '{lay['_label']}' has zero thickness.")
+    sub = d["substrate"]
+    smat = M.alloy(sub["material"], float(sub.get("x") or 0), float(sub.get("y") or 0), T)
+    theta = float(d["orientation"].get("theta", 0.0))
+    pol = d["polarization"]
+    pscale = float(pol.get("scale", 1.0))
+    use_sp = bool(pol.get("spontaneous", True))
+    use_pz = bool(pol.get("piezo", True))
+    mf = float(d["mesh"].get("factor", 1.0)) or 1.0
+
+    cells = []          # (x_center, h, layer_index, material dict, strained info)
+    xpos = 0.0
+    info = []
+    cache = {}
+    for li, lay in enumerate(layers):
+        t = float(lay["thickness"])
+        fine = 0.1 * mf
+        coarse = min(2.0 * mf, max(fine, t / 8))
+        graded = lay.get("x_end") not in (None, "") or lay.get("y_end") not in (None, "")
+        if graded:
+            coarse = min(coarse, max(fine, 0.5 * mf))
+        hs = _cell_sizes(t, fine, coarse)
+        start = xpos
+        for h in hs:
+            xc = xpos + h / 2
+            f = (xc - start) / t
+            key = (lay["material"], lay.get("x"), lay.get("y"), lay.get("x_end"), lay.get("y_end"),
+                   round(f, 4) if graded else 0, bool(lay.get("relaxed")))
+            if key not in cache:
+                cache[key] = _strained(layer_material(lay, f, T), smat, theta, bool(lay.get("relaxed")),
+                                       pscale, use_sp, use_pz)
+            cells.append((xc, h, li, cache[key]))
+            xpos += h
+        mid = _strained(layer_material(lay, 0.5, T), smat, theta, bool(lay.get("relaxed")), pscale, use_sp, use_pz)
+        info.append(dict(label=lay["_label"], name=lay.get("name", ""), material=lay["material"],
+                         x=lay.get("x"), y=lay.get("y"), x_end=lay.get("x_end"), y_end=lay.get("y_end"),
+                         start=start, end=xpos, thickness=t,
+                         doping_type=lay.get("doping_type", "none"), doping=float(lay.get("doping") or 0),
+                         mid=mid))
+
+    n = len(cells)
+    xs = np.array([c[0] for c in cells])
+    hs = np.array([c[1] for c in cells])
+    li = np.array([c[2] for c in cells], dtype=int)
+    mats = [c[3] for c in cells]
+    nval = max(len(m["valleys"]) for m in mats)
+    nhol = max(len(m["holes"]) for m in mats)
+    Ec = np.full((nval, n), np.inf)
+    mc = np.ones((nval, n))
+    Ev = np.full((nhol, n), -np.inf)
+    mv = np.ones((nhol, n))
+    for i, m in enumerate(mats):
+        for k, v in enumerate(m["valleys"]):
+            Ec[k, i] = v["E"]; mc[k, i] = v["m"]
+        for k, h in enumerate(m["holes"]):
+            Ev[k, i] = h["E"]; mv[k, i] = h["m"]
+    eps = np.array([m["eps"] for m in mats])
+    Pn = np.array([m["Pn"] for m in mats])
+
+    Nd = np.zeros(n); Na = np.zeros(n); Ed = np.zeros(n); Ea = np.zeros(n)
+    for i, (c, m) in enumerate(zip(cells, mats)):
+        lay = layers[c[2]]
+        typ = lay.get("doping_type", "none")
+        conc = float(lay.get("doping") or 0.0) * 1e6      # cm^-3 -> m^-3
+        ion = lay.get("Ea")
+        if typ == "n" and conc > 0:
+            Nd[i] = conc
+            Ed[i] = (m["Ed"] if ion in (None, "") else float(ion)) * 1e-3
+        elif typ == "p" and conc > 0:
+            Na[i] = conc
+            Ea[i] = (m["Ea"] if ion in (None, "") else float(ion)) * 1e-3
+
+    return dict(design=d, T=T, layers=info, x=xs, h=hs, layer=li, Ec=Ec, mc=mc, Ev=Ev, mv=mv,
+                Nc=eff_dos(mc, T), Nv=eff_dos(mv, T), eps=eps, Pn=Pn, Nd=Nd, Na=Na, Ed=Ed, Ea=Ea,
+                valley_names=_names(mats, "valleys", nval), hole_names=_names(mats, "holes", nhol),
+                mats=mats, total=xpos)
+
+
+def _names(mats, which, k):
+    names = [None] * k
+    for m in mats:
+        for i, v in enumerate(m[which]):
+            names[i] = names[i] or v["name"]
+    return names
+
+
+def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz):
+    """Copy of `mat` with strained band edges and the normal polarization Pn (C/m^2)."""
+    m = {k: (list(v) if isinstance(v, list) else v) for k, v in mat.items()}
+    m["valleys"] = [dict(v) for v in mat["valleys"]]
+    m["holes"] = [dict(h) for h in mat["holes"]]
+    m["strain"] = None
+    m["Psp_n"] = 0.0
+    m["Ppz_n"] = 0.0
+    same_family = mat["crystal"] == smat["crystal"]
+    if mat["crystal"] == "zb":
+        a_ref = smat["a"] if (same_family and not relaxed) else mat["a"]
+        s = S.zb_strain(mat, a_ref)
+        m["strain"] = dict(exx=s["exx"], ezz=s["ezz"])
+        for v in m["valleys"]:
+            v["E"] += s["dEc"]
+        m["holes"][0]["E"] += s["dEhh"]
+        m["holes"][1]["E"] += s["dElh"]
+    elif mat["crystal"] == "wz":
+        if same_family and not relaxed:
+            e = S.wz_strain(mat, smat["a"], smat["c"], theta)
+        else:
+            e = np.zeros((3, 3))
+        psp, ppz = S.wz_polarization(mat, e, theta)
+        m["strain"] = dict(exx=float(e[0, 0]), eyy=float(e[1, 1]), ezz=float(e[2, 2]),
+                           eyz=float(e[1, 2]), exz=float(e[0, 2]))
+        m["Psp_n"] = psp if use_sp else 0.0
+        m["Ppz_n"] = ppz if use_pz else 0.0
+    m["Pn"] = pscale * (m["Psp_n"] + m["Ppz_n"])
+    m["Ec"] = min(v["E"] for v in m["valleys"])
+    m["Ev"] = max(h["E"] for h in m["holes"])
+    m["Eg"] = m["Ec"] - m["Ev"]
+    return m

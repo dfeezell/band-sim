@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAMMA-Band</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="description" content="Browser-based 1D semiconductor band diagram simulator: heterostructures, pn junctions, quantum wells, III-nitride polarization at any orientation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="web/app.css?v=0.1.0">
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" class="logo" aria-hidden="true">
+      <path d="M2 8 H10 L14 12 L18 12 L22 6 H30" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M2 24 H10 L14 20 L18 20 L22 26 H30" fill="none" stroke="var(--active)" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M2 16 H30" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="2 2"/>
+    </svg>
+    <div>
+      <div class="title">GAMMA-Band</div>
+      <div class="subtitle">1D band diagram simulator</div>
+    </div>
+  </div>
+  <div class="toolbar">
+    <div class="menu">
+      <button class="btn" data-menu="file">File ▾</button>
+      <div class="menu-list" id="menu-file">
+        <button data-act="new">New (empty)</button>
+        <div class="menu-sep">Examples</div>
+        <div id="example-list"></div>
+        <div class="menu-sep">Files</div>
+        <button data-act="open">Open design (.band.json)…</button>
+        <button data-act="save">Save design (.band.json)</button>
+        <div class="menu-sep">Export CSV</div>
+        <button data-act="csv-bands">Band diagram and carriers</button>
+        <button data-act="csv-field">Electric field</button>
+        <button data-act="csv-layers">Layer table</button>
+      </div>
+    </div>
+    <button class="btn" id="btn-undo" title="Undo (Ctrl+Z)" disabled>↶</button>
+    <button class="btn" id="btn-redo" title="Redo (Ctrl+Y)" disabled>↷</button>
+    <button class="btn primary" id="btn-run" title="Solve (Ctrl+Enter)">▶ Solve</button>
+    <label class="tb" title="Re-solve after every change"><input type="checkbox" id="g-auto" checked> Auto</label>
+    <label class="tb" title="Temperature">T <input type="number" id="g-temp" min="1" max="1000" step="1"> K</label>
+    <label class="tb" title="Layers are strained to the in-plane lattice of this substrate (unless marked relaxed)">Substrate
+      <select id="g-sub"></select><input type="number" id="g-subx" min="0" max="1" step="0.01" style="width:58px" title="x"></label>
+    <label class="tb wz-only" title="Growth plane for wurtzite (III-nitride) layers: angle θ between the growth direction and [0001]">Orientation
+      <select id="g-orient"></select>
+      θ <input type="number" id="g-theta" min="0" max="180" step="0.1" style="width:62px">°</label>
+    <label class="tb wz-only" title="Scale applied to all polarization charges (100% = full theoretical value)">Pol.
+      <input type="number" id="g-pscale" min="0" max="200" step="5" style="width:58px">%</label>
+    <label class="tb" title="Boundary condition at the top surface">Top
+      <select id="g-top"><option value="ohmic">Ohmic</option><option value="schottky">Schottky / pinned</option><option value="free">Free surface</option></select>
+      <span id="g-barrier-w"><input type="number" id="g-barrier" step="0.05" style="width:58px"> eV</span></label>
+    <label class="tb" title="Boundary condition at the bottom">Bottom
+      <select id="g-bot"><option value="ohmic">Ohmic</option><option value="free">Free</option></select></label>
+  </div>
+  <input type="file" id="file-input" accept=".json" hidden>
+</header>
+
+<main class="layout">
+  <section class="left">
+    <div class="panel stack-panel">
+      <div class="panel-head">
+        <h2 id="design-name" contenteditable="true" spellcheck="false">Untitled</h2>
+        <div class="stack-tools">
+          <button class="icon" data-act="add-layer" title="Add a layer below the selection">＋ Layer</button>
+          <button class="icon" data-act="add-group" title="Add a repeated group (e.g. quantum wells) below the selection">＋ Group</button>
+          <button class="icon" data-act="dup" title="Duplicate">⧉</button>
+          <button class="icon" data-act="up" title="Move up">↑</button>
+          <button class="icon" data-act="down" title="Move down">↓</button>
+          <button class="icon" data-act="indent" title="Move into the group above">⇥</button>
+          <button class="icon" data-act="outdent" title="Move out of its group">⇤</button>
+          <button class="icon danger" data-act="del" title="Delete">✕</button>
+        </div>
+      </div>
+      <div class="stack-cols"><span>Layer (top surface first)</span><span>Material</span><span class="r">d (nm)</span><span class="r">Doping (cm⁻³)</span></div>
+      <div id="stack" class="stack"></div>
+      <div class="stack-foot" id="stack-foot"></div>
+    </div>
+    <div class="panel props-panel">
+      <div class="panel-head"><h3 id="props-title">Properties</h3></div>
+      <div id="props" class="props"></div>
+    </div>
+  </section>
+
+  <section class="right">
+    <nav class="tabs" id="tabs">
+      <button data-tab="bands" class="active">Band Diagram</button>
+      <button data-tab="layers">Layers &amp; Polarization</button>
+      <button data-tab="materials">Materials</button>
+      <button data-tab="about">Help &amp; Theory</button>
+    </nav>
+
+    <div class="tab active" id="tab-bands">
+      <div class="plot-opts">
+        <label><input type="checkbox" id="o-carriers" checked> Carriers</label>
+        <label><input type="checkbox" id="o-field"> Electric field</label>
+        <label><input type="checkbox" id="o-valleys" title="Show every conduction valley (Γ, X, L) and both hole bands (hh, lh)"> All valleys and hole bands</label>
+        <label><input type="checkbox" id="o-shade" checked> Shade layers</label>
+        <label>x axis <select id="o-units"><option value="nm">nm</option><option value="um">µm</option></select></label>
+        <label>Zoom <input type="number" id="o-xmin" placeholder="from" step="any"> to <input type="number" id="o-xmax" placeholder="to" step="any"></label>
+        <span class="spacer"></span>
+        <span class="status" id="status"></span>
+        <button class="btn sm" data-act="csv-bands">CSV</button>
+      </div>
+      <div id="warnings" class="warnings"></div>
+      <div id="kpis" class="kpis"></div>
+      <div id="plot-bands" class="plot"></div>
+      <p class="note">Energies are relative to the Fermi level (E<sub>F</sub> = 0, thermal equilibrium). Depth is measured from the top surface; growth runs from right to left.</p>
+    </div>
+
+    <div class="tab" id="tab-layers">
+      <div id="layer-table" class="table-wrap"></div>
+    </div>
+
+    <div class="tab" id="tab-materials">
+      <div class="plot-opts">
+        <label>Material <select id="m-mat"></select></label>
+        <label id="m-y-l">y <input type="number" id="m-y" value="0" min="0" max="1" step="0.01"></label>
+        <label>Show <select id="m-show"><option value="edges">Band edges (Γ, X, L, valence)</option><option value="Eg">Band gap</option><option value="a">Lattice constant</option></select></label>
+      </div>
+      <div id="plot-mat" class="plot short"></div>
+      <div id="mat-info" class="table-wrap"></div>
+    </div>
+
+    <div class="tab" id="tab-about"><div class="prose" id="about"></div></div>
+  </section>
+</main>
+
+<div class="loading" id="loading"><div class="spinner"></div><div id="loading-msg">Loading the Python engine (about 10 s the first time)…</div></div>
+<div class="toast" id="toast"></div>
+
+<script src="web/about.js?v=0.1.0"></script>
+<script src="web/app.js?v=0.1.0"></script>
+</body>
+</html>

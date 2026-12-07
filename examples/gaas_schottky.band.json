@@ -1,0 +1,56 @@
+{
+ "name": "Schottky barrier on n-GaAs",
+ "temperature": 300,
+ "substrate": {
+  "material": "GaAs",
+  "x": 0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 0,
+  "preset": "c"
+ },
+ "polarization": {
+  "scale": 1.0,
+  "spontaneous": true,
+  "piezo": true
+ },
+ "top_contact": {
+  "type": "schottky",
+  "barrier": 0.8
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "n GaAs",
+   "material": "GaAs",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 300,
+   "doping_type": "n",
+   "doping": 1e+17,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "n+ GaAs",
+   "material": "GaAs",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 200,
+   "doping_type": "n",
+   "doping": 1e+18,
+   "Ea": null,
+   "relaxed": false
+  }
+ ],
+ "notes": ""
+}

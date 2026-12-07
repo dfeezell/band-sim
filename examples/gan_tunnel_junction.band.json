@@ -1,0 +1,102 @@
+{
+ "name": "GaN/InGaN/GaN tunnel junction (equilibrium)",
+ "temperature": 300,
+ "substrate": {
+  "material": "GaN",
+  "x": 0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 0,
+  "preset": "c"
+ },
+ "polarization": {
+  "scale": 1.0,
+  "spontaneous": true,
+  "piezo": true
+ },
+ "top_contact": {
+  "type": "ohmic",
+  "barrier": 1.0
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "n-GaN",
+   "material": "GaN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 100,
+   "doping_type": "n",
+   "doping": 5e+18,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "n++ GaN",
+   "material": "GaN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 10,
+   "doping_type": "n",
+   "doping": 1e+20,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "InGaN interlayer",
+   "material": "InGaN",
+   "x": 0.25,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 3,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "p++ GaN",
+   "material": "GaN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 10,
+   "doping_type": "p",
+   "doping": 1e+20,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "p-GaN",
+   "material": "GaN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 100,
+   "doping_type": "p",
+   "doping": 2e+19,
+   "Ea": null,
+   "relaxed": false
+  }
+ ],
+ "notes": "",
+ "view": {
+  "xmin": 60,
+  "xmax": 160
+ }
+}

@@ -1,0 +1,197 @@
+"""JSON entry points used by the web page (and handy from Python).
+
+Every function takes and returns JSON strings: {"ok": true, ...} or {"ok": false, "error": "..."}.
+"""
+import json
+import traceback
+
+import numpy as np
+
+from . import materials as M
+from . import strain as S
+from .constants import Q, EPS0
+from .structure import build, with_defaults
+from .poisson import solve
+
+VERSION = "0.1.0"
+
+
+def _clean(v):
+    if isinstance(v, dict):
+        return {k: _clean(x) for k, x in v.items() if not str(k).startswith("_")}
+    if isinstance(v, (list, tuple)):
+        return [_clean(x) for x in v]
+    if isinstance(v, np.ndarray):
+        return _clean(v.tolist())
+    if isinstance(v, (np.floating, float)):
+        f = float(v)
+        return f if np.isfinite(f) else None
+    if isinstance(v, (np.integer,)):
+        return int(v)
+    if isinstance(v, np.bool_):
+        return bool(v)
+    return v
+
+
+def _wrap(fn):
+    def inner(*args):
+        try:
+            parsed = [json.loads(a) if isinstance(a, str) and a[:1] in "{[" else a for a in args]
+            return json.dumps(_clean({"ok": True, **fn(*parsed)}))
+        except Exception as e:  # noqa: BLE001  (report every problem to the page)
+            msg = f"{type(e).__name__}: {e}" if not isinstance(e, ValueError) else str(e)
+            return json.dumps({"ok": False, "error": msg, "trace": traceback.format_exc()})
+    inner.__name__ = fn.__name__
+    inner.raw = fn
+    return inner
+
+
+# --------------------------------------------------------------------------- catalog and materials
+@_wrap
+def material_catalog():
+    return dict(materials=M.catalog(), version=VERSION)
+
+
+@_wrap
+def material_info(key, x=0.0, y=0.0, T=300.0):
+    m = M.alloy(key, float(x), float(y), float(T))
+    return dict(material=m)
+
+
+@_wrap
+def material_curve(key, T=300.0, y=0.0, npts=101):
+    """Band edges versus x (unstrained) for the Materials tab."""
+    xs = np.linspace(0, 1, int(npts))
+    rows = []
+    for x in xs:
+        m = M.alloy(key, float(x), float(y), float(T))
+        rows.append(dict(x=float(x), Ec=m["Ec"], Ev=m["Ev"], Eg=m["Eg"], a=m["a"],
+                         valleys={v["name"]: v["E"] for v in m["valleys"]}, eps=m["eps"]))
+    return dict(rows=rows)
+
+
+@_wrap
+def orientation_angle(h, k, l, c_over_a=None):
+    if c_over_a is None:
+        c_over_a = M.WZ["GaN"]["c"] / M.WZ["GaN"]["a"]
+    return dict(theta=S.miller_angle(int(h), int(k), int(l), float(c_over_a)))
+
+
+# --------------------------------------------------------------------------- solve
+def _face_phi(st, r):
+    """Potential on every cell face (n+1 values), flux-weighted between neighbouring cells."""
+    phi = r["phi"]
+    h = st["h"]; eps = st["eps"]
+    g = eps / (0.5 * h)
+    f = np.empty(len(phi) + 1)
+    f[1:-1] = (g[:-1] * phi[:-1] + g[1:] * phi[1:]) / (g[:-1] + g[1:])
+    f[0] = r["phiT"] if r["phiT"] is not None else phi[0]
+    f[-1] = r["phiB"] if r["phiB"] is not None else phi[-1]
+    return f
+
+
+def equilibrium(design):
+    """Solve the design at thermal equilibrium; return plot arrays and tables (plain Python)."""
+    st = build(design)
+    r = solve(st)
+    phi = r["phi"]
+    fphi = _face_phi(st, r)
+    xf = np.concatenate([[0.0], np.cumsum(st["h"])])
+    nval, nhol = st["Ec"].shape[0], st["Ev"].shape[0]
+
+    # plot points: for each layer its top face, its cell centres and its bottom face
+    X, idx, P = [], [], []
+    for li in range(len(st["layers"])):
+        cells = np.nonzero(st["layer"] == li)[0]
+        a, b = cells[0], cells[-1]
+        X += [xf[a]] + list(st["x"][cells]) + [xf[b + 1]]
+        idx += [a] + list(cells) + [b]
+        P += [fphi[a]] + list(phi[cells]) + [fphi[b + 1]]
+    X = np.array(X); idx = np.array(idx); P = np.array(P)
+
+    def band(arr):
+        out = arr[idx] - P
+        return [None if not np.isfinite(v) else float(v) for v in out]
+
+    to_cm3 = 1e-6
+    bands = dict(
+        x=X,
+        Ec=st["Ec"].min(axis=0)[idx] - P,
+        Ev=st["Ev"].max(axis=0)[idx] - P,
+        valleys=[dict(name=st["valley_names"][k], E=band(st["Ec"][k])) for k in range(nval)],
+        holes=[dict(name=st["hole_names"][k], E=band(st["Ev"][k])) for k in range(nhol)],
+        vacuum=None,
+        n=r["n"][idx] * to_cm3, p=r["p"][idx] * to_cm3,
+        Ndp=r["Ndp"][idx] * to_cm3, Nam=r["Nam"][idx] * to_cm3,
+        Nd=st["Nd"][idx] * to_cm3, Na=st["Na"][idx] * to_cm3,
+        phi=P,
+    )
+    # electric field and displacement on faces (kV/cm); boundary faces use the boundary condition
+    E_face = np.empty(len(xf))
+    E_face[1:-1] = -(phi[1:] - phi[:-1]) / ((st["x"][1:] - st["x"][:-1]) * 1e-9)
+    E_face[0] = -(phi[0] - fphi[0]) / (0.5 * st["h"][0] * 1e-9) if r["phiT"] is not None else 0.0
+    E_face[-1] = -(fphi[-1] - phi[-1]) / (0.5 * st["h"][-1] * 1e-9) if r["phiB"] is not None else 0.0
+    field = dict(x=xf, E=E_face * 1e-5)      # V/m -> kV/cm
+
+    # per-layer table
+    layers = []
+    for li, L in enumerate(st["layers"]):
+        cells = st["layer"] == li
+        hcm = st["h"][cells] * 1e-7
+        m = L["mid"]
+        layers.append(dict(
+            label=L["label"], name=L["name"], material=L["material"], x=L["x"], y=L["y"],
+            x_end=L["x_end"], y_end=L["y_end"], start=L["start"], end=L["end"], thickness=L["thickness"],
+            doping_type=L["doping_type"], doping=L["doping"],
+            Eg=m["Eg"], Ec=m["Ec"], Ev=m["Ev"], a=m["a"], c=m["c"], eps=m["eps"],
+            valleys=[dict(name=v["name"], E=v["E"], m=v["m"]) for v in m["valleys"]],
+            holes=[dict(name=h["name"], E=h["E"], m=h["m"]) for h in m["holes"]],
+            strain=m["strain"], Psp=m["Psp_n"], Ppz=m["Ppz_n"], Pn=m["Pn"],
+            ns=float(np.sum(r["n"][cells] * to_cm3 * hcm)), ps=float(np.sum(r["p"][cells] * to_cm3 * hcm)),
+            crystal=m["crystal"],
+        ))
+    # interfaces: polarization sheet charge (in units of q cm^-2)
+    interfaces = []
+    for li in range(len(st["layers"]) - 1):
+        cells = np.nonzero(st["layer"] == li)[0]
+        f = cells[-1]
+        s = r["sig_int"][f]
+        interfaces.append(dict(x=st["layers"][li]["end"], above=st["layers"][li]["label"],
+                               below=st["layers"][li + 1]["label"], sigma=s, sigma_cm2=s / Q * 1e-4,
+                               dEc=float(st["Ec"].min(axis=0)[f + 1] - st["Ec"].min(axis=0)[f]),
+                               dEv=float(st["Ev"].max(axis=0)[f + 1] - st["Ev"].max(axis=0)[f])))
+    surf = dict(top=r["sig_top"] / Q * 1e-4, bottom=r["sig_bot"] / Q * 1e-4)
+    Ec_all = st["Ec"].min(axis=0) - phi
+    summary = dict(
+        converged=r["converged"], iterations=r["iterations"], cells=len(phi), total_thickness=st["total"],
+        max_field=float(np.max(np.abs(E_face)) * 1e-5),
+        ns_total=float(np.sum(r["n"] * st["h"] * 1e-9) * 1e-4),
+        ps_total=float(np.sum(r["p"] * st["h"] * 1e-9) * 1e-4),
+        potential_drop=float(fphi[0] - fphi[-1]),
+        Ec_surface=float(Ec_all[0]), T=st["T"],
+    )
+    warnings = []
+    if not r["converged"]:
+        warnings.append("The Poisson solver did not fully converge; results may be inaccurate.")
+    subst = with_defaults(design)["substrate"]
+    if any(m["crystal"] != M.crystal_of(subst["material"]) for m in st["mats"]):
+        warnings.append("Some layers are a different crystal type from the substrate: they are treated as relaxed.")
+    return dict(bands=bands, field=field, layers=layers, interfaces=interfaces, surface_sigma=surf,
+                summary=summary, warnings=warnings)
+
+
+@_wrap
+def solve_equilibrium(design):
+    return equilibrium(design)
+
+
+@_wrap
+def layer_properties(design):
+    """Material, strain and polarization table without solving."""
+    st = build(design)
+    out = []
+    for L in st["layers"]:
+        m = L["mid"]
+        out.append(dict(label=L["label"], material=L["material"], Eg=m["Eg"], Ec=m["Ec"], Ev=m["Ev"],
+                        strain=m["strain"], Psp=m["Psp_n"], Ppz=m["Ppz_n"], Pn=m["Pn"]))
+    return dict(layers=out)

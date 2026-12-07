@@ -1,0 +1,137 @@
+{
+ "name": "InGaAs/InGaAsP MQW pin on InP",
+ "temperature": 300,
+ "substrate": {
+  "material": "InP",
+  "x": 0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 0,
+  "preset": "c"
+ },
+ "polarization": {
+  "scale": 1.0,
+  "spontaneous": true,
+  "piezo": true
+ },
+ "top_contact": {
+  "type": "ohmic",
+  "barrier": 1.0
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "p-InP",
+   "material": "InP",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 200,
+   "doping_type": "p",
+   "doping": 1e+18,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "Q1.2 SCH",
+   "material": "InGaAsP",
+   "x": 0.28,
+   "y": 0.6,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 50,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "group",
+   "name": "MQW",
+   "repeats": 5,
+   "children": [
+    {
+     "kind": "layer",
+     "name": "Q1.2 barrier",
+     "material": "InGaAsP",
+     "x": 0.28,
+     "y": 0.6,
+     "x_end": null,
+     "y_end": null,
+     "thickness": 10,
+     "doping_type": "none",
+     "doping": 0,
+     "Ea": null,
+     "relaxed": false
+    },
+    {
+     "kind": "layer",
+     "name": "InGaAs well",
+     "material": "InGaAs",
+     "x": 0.53,
+     "y": 0,
+     "x_end": null,
+     "y_end": null,
+     "thickness": 6,
+     "doping_type": "none",
+     "doping": 0,
+     "Ea": null,
+     "relaxed": false
+    }
+   ]
+  },
+  {
+   "kind": "layer",
+   "name": "Q1.2 barrier",
+   "material": "InGaAsP",
+   "x": 0.28,
+   "y": 0.6,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 10,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "Q1.2 SCH",
+   "material": "InGaAsP",
+   "x": 0.28,
+   "y": 0.6,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 50,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "n-InP",
+   "material": "InP",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 200,
+   "doping_type": "n",
+   "doping": 1e+18,
+   "Ea": null,
+   "relaxed": false
+  }
+ ],
+ "notes": "",
+ "view": {
+  "xmin": 150,
+  "xmax": 450
+ }
+}

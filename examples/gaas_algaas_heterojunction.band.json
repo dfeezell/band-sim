@@ -1,0 +1,88 @@
+{
+ "name": "n-AlGaAs/GaAs modulation-doped heterojunction",
+ "temperature": 300,
+ "substrate": {
+  "material": "GaAs",
+  "x": 0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 0,
+  "preset": "c"
+ },
+ "polarization": {
+  "scale": 1.0,
+  "spontaneous": true,
+  "piezo": true
+ },
+ "top_contact": {
+  "type": "schottky",
+  "barrier": 0.7
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "n+ GaAs cap",
+   "material": "GaAs",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 10,
+   "doping_type": "n",
+   "doping": 5e+18,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "n-AlGaAs",
+   "material": "AlGaAs",
+   "x": 0.3,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 40,
+   "doping_type": "n",
+   "doping": 1e+18,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "AlGaAs spacer",
+   "material": "AlGaAs",
+   "x": 0.3,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 10,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "GaAs channel",
+   "material": "GaAs",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 500,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  }
+ ],
+ "notes": "",
+ "view": {
+  "xmin": 0,
+  "xmax": 200
+ }
+}

@@ -1,0 +1,102 @@
+{
+ "name": "InAlAs/InGaAs HEMT on InP",
+ "temperature": 300,
+ "substrate": {
+  "material": "InP",
+  "x": 0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 0,
+  "preset": "c"
+ },
+ "polarization": {
+  "scale": 1.0,
+  "spontaneous": true,
+  "piezo": true
+ },
+ "top_contact": {
+  "type": "schottky",
+  "barrier": 0.6
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "InAlAs barrier",
+   "material": "InAlAs",
+   "x": 0.52,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 12,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "n+ InAlAs supply",
+   "material": "InAlAs",
+   "x": 0.52,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 5,
+   "doping_type": "n",
+   "doping": 6e+18,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "InAlAs spacer",
+   "material": "InAlAs",
+   "x": 0.52,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 3,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "InGaAs channel",
+   "material": "InGaAs",
+   "x": 0.53,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 15,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "InAlAs buffer",
+   "material": "InAlAs",
+   "x": 0.52,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 300,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  }
+ ],
+ "notes": "",
+ "view": {
+  "xmin": 0,
+  "xmax": 100
+ }
+}
