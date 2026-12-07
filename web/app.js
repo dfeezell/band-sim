@@ -547,7 +547,15 @@ function plotBands() {
   $("#card-carriers").classList.toggle("hidden", !showC);
   $("#card-field").classList.toggle("hidden", !showF);
   if (showC) {
-    const pos = (a) => a.map((v) => (v > 1 ? v : null));
+    // Lower y limit: two decades below the n = p crossover (the smallest max(n, p) in the semiconductor), at most 1e10
+    let cross = Infinity;
+    const ins = S.res.layers.filter((L) => L.crystal === "amorph").map((L) => [L.start, L.end]);
+    for (let i = 0; i < B.n.length; i++) {
+      if (ins.some(([a, b]) => B.x[i] >= a && B.x[i] <= b)) continue;   // skip oxides
+      const m = Math.max(B.n[i], B.p[i]); if (m > 0 && m < cross) cross = m;
+    }
+    const ylo = Math.max(-25, Math.min(10, isFinite(cross) ? Math.floor(Math.log10(cross)) - 2 : 10));
+    const pos = (a) => a.map((v) => (v > Math.pow(10, ylo - 1) ? v : null));
     const ct = [
       { x: xs, y: pos(B.n), name: "n", line: { color: "#1f5fae", width: 1.8 }, hovertemplate: "%{y:.3e} cm⁻³" },
       { x: xs, y: pos(B.p), name: "p", line: { color: "#d9480f", width: 1.8 }, hovertemplate: "%{y:.3e} cm⁻³" },
@@ -556,7 +564,7 @@ function plotBands() {
     ];
     const cl = baseLayout("Density (cm⁻³)", um);
     let mx = 1; [B.n, B.p, B.Nd, B.Na].forEach((a) => a.forEach((v) => { if (v > mx) mx = v; }));
-    cl.yaxis = { ...cl.yaxis, type: "log", exponentformat: "power", range: [10, Math.max(20, Math.ceil(Math.log10(mx)) + 0.3)] };
+    cl.yaxis = { ...cl.yaxis, type: "log", exponentformat: "power", range: [ylo, Math.max(20, Math.ceil(Math.log10(mx)) + 0.3)] };
     if (lay.xaxis.range) cl.xaxis.range = lay.xaxis.range;
     shadeShapes(cl, sc);
     react("plot-carriers", ct, cl);
