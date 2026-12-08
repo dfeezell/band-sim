@@ -21,6 +21,8 @@ while the Python engine downloads into the browser).
 
 **Later (after the basics are vetted):** optional dopant diffusion tails per layer (exponential decay in nm/decade, e.g. Mg into an InGaN active region); C–V sweeps for MOS capacitors.
 
+**Decision pending (with step 2):** whether the default nitride band offsets should switch from the 70:30 rule to the VM2003 absolute valence-band energies (both selectable now).
+
 ## What version 0.2 does
 
 - **Stack builder** with a block-diagram view (drag and drop, to-scale strip, PNG/SVG export) and a list view; repeated groups
