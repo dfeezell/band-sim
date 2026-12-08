@@ -534,13 +534,13 @@ function renderKpis() {
   $("#warnings").innerHTML = (S.res.warnings || []).map((w) => `<div>${esc(w)}</div>`).join("");
 }
 
-const AX = { zeroline: false, showline: true, mirror: true, linecolor: "#868e96", linewidth: 1, ticks: "outside", showgrid: true, gridcolor: "#f1f3f5" };
+const AX = { zeroline: false, showline: true, mirror: true, linecolor: "#868e96", linewidth: 1, ticks: "outside", showgrid: true, gridcolor: "#f1f3f5", automargin: true, title: { standoff: 6 } };
 function baseLayout(ytitle, um) {
   return {
     margin: { l: 74, r: 18, t: 12, b: 46 }, hovermode: "x unified", showlegend: true,
     legend: { orientation: "v", x: 1, xanchor: "right", y: 1, yanchor: "top", bgcolor: "rgba(255,255,255,0.85)", bordercolor: "#dee2e6", borderwidth: 1, font: { size: 11 } },
     font: { family: "Inter, sans-serif", size: 12 }, plot_bgcolor: "#fff", paper_bgcolor: "#fff",
-    xaxis: { ...AX, title: um ? "Depth (µm)" : "Depth (nm)" }, yaxis: { ...AX, title: ytitle },
+    xaxis: { ...AX, title: { text: um ? "Depth (µm)" : "Depth (nm)", standoff: 6 } }, yaxis: { ...AX, title: { text: ytitle, standoff: 6 } },
     shapes: [], annotations: [],
   };
 }
@@ -575,6 +575,7 @@ function react(id, traces, lay) {
     for (const ax of Object.keys(L).filter((a) => /^[xy]axis\d*$/.test(a))) el._home[ax] = L[ax].range ? L[ax].range.slice() : null;
     S.syncing = false;
     bindSync(el);
+    if (SYNC_IDS.includes(id)) { clearTimeout(S.alignT); S.alignT = setTimeout(() => { alignDepthPlots(); setTimeout(alignDepthPlots, 250); }, 120); }
   });
 }
 function plotBands() {
@@ -658,7 +659,7 @@ function plotBands() {
   if (showF) {
     const ft = [{ x: F.x.map((v) => v * sc), y: F.E.map((v) => v / 1000), name: "Field", line: { color: "#2b8a3e", width: 1.8 }, hovertemplate: "%{y:.3f} MV/cm" }];
     if (DEP) ft.push({ x: DEP.x.map((v) => v * sc), y: DEP.E.map((v) => v / 1000), name: "depletion approx.", line: { color: "#2b8a3e", ...DS }, hovertemplate: "%{y:.3f} MV/cm" });
-    const fl = baseLayout("Field (MV/cm), + toward substrate", um);
+    const fl = baseLayout("Field (MV/cm)", um);
     fl.yaxis.zeroline = true; fl.yaxis.zerolinecolor = "#ced4da";
     fl.showlegend = !!DEP;
     if (lay.xaxis.range) fl.xaxis.range = lay.xaxis.range;
@@ -671,7 +672,7 @@ function plotBands() {
   if (showP) {
     const pt = [{ x: xs, y: B.phi, name: "φ", line: { color: "#6741d9", width: 1.8 }, hovertemplate: "%{y:.3f} V" }];
     if (DEP) pt.push({ x: DEP.x.map((v) => v * sc), y: DEP.phi, name: "depletion approx.", line: { color: "#6741d9", ...DS }, hovertemplate: "%{y:.3f} V" });
-    const pl = baseLayout("Potential φ (V); E<sub>c</sub> = E<sub>c,0</sub> − qφ", um);
+    const pl = baseLayout("Potential φ (V)", um);
     pl.showlegend = !!DEP;
     if (lay.xaxis.range) pl.xaxis.range = lay.xaxis.range;
     shadeShapes(pl, sc);
@@ -696,16 +697,26 @@ function plotBands() {
     let rmax = 0; rt.forEach((t) => { if (t.yaxis !== "y2") t.y.forEach((v) => { if (v !== null && Math.abs(v) > rmax) rmax = Math.abs(v); }); });
     rmax = rmax * 1.1 || 1;
     rl.yaxis.range = [-rmax, rmax];
-    if (sx.length) rl.yaxis2 = { overlaying: "y", side: "right", ticklabelposition: "inside", tickfont: { size: 10, color: "#c92a2a" }, zeroline: false, showgrid: false, exponentformat: "power",
+    if (sx.length) rl.yaxis2 = { overlaying: "y", side: "right", automargin: true, ticks: "outside", tickfont: { size: 10, color: "#c92a2a" }, zeroline: false, showgrid: false, exponentformat: "power",
       range: (() => { const m = 1.1 * Math.max(...sy.filter((v) => v !== null).map(Math.abs)); return [-m, m]; })() };
     { const fb = document.getElementById("plot-bands")._fullLayout; rl.xaxis.range = lay.xaxis.range ? lay.xaxis.range.slice() : (fb ? fb.xaxis.range.slice() : [xs[0], xs[xs.length - 1]]); }   // markers on y2 would otherwise pad the autorange
     rl.xaxis.ticklabeloverflow = "allow";
-    rl.legend = { ...(rl.legend || {}), x: 0.01, xanchor: "left", y: 0.99, yanchor: "top", bgcolor: "rgba(255,255,255,0.8)" };
+    rl.legend = { ...(rl.legend || {}), orientation: "h", x: 0, xanchor: "left", y: 1.02, yanchor: "bottom", bgcolor: "rgba(255,255,255,0)", borderwidth: 0 };
     shadeShapes(rl, sc);
     react("plot-rho", rt, rl);
   }
 }
 /* zoom or pan on one depth plot moves the others with it */
+/** Stacked depth plots: give them all the widest left margin so their x axes line up (automargin may widen one). */
+function alignDepthPlots() {
+  const els = SYNC_IDS.map((id) => document.getElementById(id)).filter((e) => e && e.data && e.offsetParent && e._fullLayout);
+  const sz = (e, k, d) => (e._fullLayout._size ? e._fullLayout._size[k] : d);
+  const L = Math.max(74, ...els.map((e) => sz(e, "l", 74)));
+  const R = Math.max(18, ...els.map((e) => sz(e, "r", 18)));
+  els.forEach((e) => {
+    if (Math.abs(sz(e, "l", 0) - L) > 1 || Math.abs(sz(e, "r", 0) - R) > 1) Plotly.relayout(e, { "margin.l": L, "margin.r": R });
+  });
+}
 const SYNC_IDS = ["plot-bands", "plot-carriers", "plot-field", "plot-pot", "plot-rho"];
 function bindSync(el) {
   if (el._syncBound || !SYNC_IDS.includes(el.id)) return;
@@ -772,7 +783,8 @@ function plotMaterial() {
     } else if (show === "Eg") tr.push({ x, y: rows.map((r) => r.Eg), name: "E<sub>g</sub>", line: { color: "#1f5fae", width: 2.2 } });
     else tr.push({ x, y: rows.map((r) => r.a), name: "a", line: { color: "#2b8a3e", width: 2.2 } });
     const lay = baseLayout(show === "a" ? "a (Å)" : "Energy (eV, absolute scale)", false);
-    lay.xaxis.title = m.comp || "x";
+    lay.xaxis.title = { text: m.comp || "x", standoff: 6 };
+    lay.legend = { ...lay.legend, orientation: "h", x: 0, xanchor: "left", y: 1.02, yanchor: "bottom", bgcolor: "rgba(255,255,255,0)", borderwidth: 0 };
     react("plot-mat", tr, lay);
   }
   let p;
@@ -805,7 +817,7 @@ function plotMaterial() {
 }
 
 /* ------------------------------------------------------------------ CSV */
-function resizePlots() { ["plot-bands", "plot-carriers", "plot-field", "plot-pot", "plot-rho", "plot-mat"].forEach((id) => { const e = document.getElementById(id); if (e && e.data && e.offsetParent) Plotly.Plots.resize(e); }); }
+function resizePlots() { ["plot-bands", "plot-carriers", "plot-field", "plot-pot", "plot-rho", "plot-mat"].forEach((id) => { const e = document.getElementById(id); if (e && e.data && e.offsetParent) Plotly.Plots.resize(e); });  clearTimeout(S.alignT); S.alignT = setTimeout(() => { alignDepthPlots(); setTimeout(alignDepthPlots, 250); }, 120); }
 function csvMat() {
   const el = $("#plot-mat"); if (!el.data) return;
   const lines = [csvRow(["x", ...el.data.map((t) => t.name.replace(/<[^>]+>/g, ""))])];

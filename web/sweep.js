@@ -163,8 +163,8 @@ function swPlot() {
     margin: { l: 80, r: 18, t: 12, b: 50 }, hovermode: "closest", showlegend: bx.length > 0,
     legend: { x: 0.01, xanchor: "left", y: 0.99, bgcolor: "rgba(255,255,255,0.8)" },
     font: { family: "Inter, system-ui, sans-serif", size: 12 },
-    xaxis: { ...AX, title: { text: `${swSub(p.label)}${p.unit ? " (" + esc(p.unit) + ")" : ""}` }, type: p.log ? "log" : "linear", exponentformat: "power" },
-    yaxis: { ...AX, title: { text: `${swSub(o[1])} (${esc(o[2])})` }, type: ylog ? "log" : "linear", exponentformat: "power", zeroline: !ylog, zerolinecolor: "#ced4da" },
+    xaxis: { ...AX, title: { text: `${swSub(p.label)}${p.unit ? " (" + esc(p.unit) + ")" : ""}`, standoff: 6 }, type: p.log ? "log" : "linear", exponentformat: "power" },
+    yaxis: { ...AX, title: { text: `${swSub(o[1])} (${esc(o[2])})`, standoff: 6 }, type: ylog ? "log" : "linear", exponentformat: "power", zeroline: !ylog, zerolinecolor: "#ced4da" },
     shapes: [{ type: "line", xref: "x", yref: "paper", x0: p.cur, x1: p.cur, y0: 0, y1: 1, line: { color: "#868e96", width: 1, dash: "dot" } }],
     annotations: [{ x: p.cur, y: 1, xref: "x", yref: "paper", yanchor: "bottom", showarrow: false, text: "design", font: { size: 10, color: "#868e96" } }],
   };

@@ -239,3 +239,4 @@ body.props-float .stack-panel { flex: 1; }
 .badge.dop-p { background: #c8461b; color: #fff; font-weight: 700; }
 .plot-opts .hint { color: var(--muted); font-size: 11.5px; }
 #sw-run.stop { background: #c92a2a; border-color: #c92a2a; }
+.card-head h4 .hint { font-weight: 400; color: var(--muted); font-size: 11.5px; margin-left: 6px; }
