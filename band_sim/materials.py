@@ -107,6 +107,16 @@ def _dreyer_psp():
         b[n]["Psp"] -= shift
 
 
+GAAS_FAMILY = ("GaAs", "AlGaAs", "AlAs")
+
+
+def resolve_zb_offsets(name, substrate_key):
+    """'auto': linear (model-solid) In-As valence bands on GaAs-family substrates, VM2001 bowing otherwise."""
+    if name in ("vm2001", "linear"):
+        return name
+    return "linear" if substrate_key in GAAS_FAMILY else "vm2001"
+
+
 def resolve_pol_set(name, theta):
     """'auto': Dreyer 2016 for c-plane (theta 0 or 180), Prodhomme 2013 for tilted growth."""
     if name in (None, "", "auto"):
@@ -329,10 +339,19 @@ def _zb_binary_T(name, T):
     return p
 
 
-def _zb_ternary(A, B, xa, T):
-    """A_x B_(1-x) ternary from two binaries (common anion or common cation), x = fraction of A."""
+_LINEAR_VBO_PAIRS = (frozenset(("InAs", "GaAs")), frozenset(("InAs", "AlAs")))
+
+
+def _zb_ternary(A, B, xa, T, lin=False):
+    """A_x B_(1-x) ternary from two binaries (common anion or common cation), x = fraction of A.
+
+    lin=True drops the VM2001 valence-band-offset bowing of the In-Ga-As and In-Al-As pairs (model-solid,
+    linear average valence band as in Van de Walle 1989 and Coldren and Corzine), used for layers on GaAs.
+    """
     pa, pb = _zb_binary_T(A, T), _zb_binary_T(B, T)
     bow = dict(ZB_BOW.get(frozenset((A, B)), {}))
+    if lin and frozenset((A, B)) in _LINEAR_VBO_PAIRS:
+        bow.pop("VBO", None)
     if frozenset((A, B)) == frozenset(("AlAs", "GaAs")):
         xal = xa if A == "AlAs" else 1 - xa
         bow["EgG"] = -0.127 + 1.310 * xal
@@ -345,16 +364,16 @@ def _zb_ternary(A, B, xa, T):
     return out
 
 
-def _zb_square(x, y, T, c1="Ga", c2="In", a1="As", a2="P"):
+def _zb_square(x, y, T, c1="Ga", c2="In", a1="As", a2="P", lin=False):
     """c1_x c2_(1-x) a1_y a2_(1-y) from its four ternaries (VM2001 quaternary interpolation)."""
     x = float(np.clip(x, 0, 1)); y = float(np.clip(y, 0, 1))
     den = x * (1 - x) + y * (1 - y)
     if den < 1e-12:   # a corner: a binary
         return _zb_binary_T((c1 if x > 0.5 else c2) + (a1 if y > 0.5 else a2), T)
-    Ta1 = _zb_ternary(c1 + a1, c2 + a1, x, T)
-    Ta2 = _zb_ternary(c1 + a2, c2 + a2, x, T)
-    Tc1 = _zb_ternary(c1 + a1, c1 + a2, y, T)
-    Tc2 = _zb_ternary(c2 + a1, c2 + a2, y, T)
+    Ta1 = _zb_ternary(c1 + a1, c2 + a1, x, T, lin)
+    Ta2 = _zb_ternary(c1 + a2, c2 + a2, x, T, lin)
+    Tc1 = _zb_ternary(c1 + a1, c1 + a2, y, T, lin)
+    Tc2 = _zb_ternary(c2 + a1, c2 + a2, y, T, lin)
     out = {}
     for k in Ta1:
         out[k] = (x * (1 - x) * (y * Ta1[k] + (1 - y) * Ta2[k]) + y * (1 - y) * (x * Tc1[k] + (1 - x) * Tc2[k])) / den
@@ -384,45 +403,45 @@ def _triangle(fracs, ternary, binary):
     return {k: v / den for k, v in acc.items()}
 
 
-def _zb_params(key, x, y, T):
+def _zb_params(key, x, y, T, lin=False):
     x = float(np.clip(x, 0, 1)); y = float(np.clip(y, 0, 1))
     if key in ZB:
         return _zb_binary_T(key, T)
     if key == "AlGaAs":
-        return _zb_ternary("AlAs", "GaAs", x, T)
+        return _zb_ternary("AlAs", "GaAs", x, T, lin)
     if key == "InGaAs":
-        return _zb_ternary("InAs", "GaAs", x, T)
+        return _zb_ternary("InAs", "GaAs", x, T, lin)
     if key == "InAlAs":
-        return _zb_ternary("InAs", "AlAs", x, T)
+        return _zb_ternary("InAs", "AlAs", x, T, lin)
     if key == "InGaP":
-        return _zb_ternary("InP", "GaP", x, T)
+        return _zb_ternary("InP", "GaP", x, T, lin)
     if key == "AlInP":
-        return _zb_ternary("InP", "AlP", x, T)
+        return _zb_ternary("InP", "AlP", x, T, lin)
     if key == "GaAsP":
-        return _zb_ternary("GaP", "GaAs", x, T)
+        return _zb_ternary("GaP", "GaAs", x, T, lin)
     if key == "InAsP":
-        return _zb_ternary("InAs", "InP", x, T)
+        return _zb_ternary("InAs", "InP", x, T, lin)
     if key == "InGaAsP":
-        return _zb_square(x, y, T)
+        return _zb_square(x, y, T, lin=lin)
     if key == "InGaSb":
-        return _zb_ternary("InSb", "GaSb", x, T)
+        return _zb_ternary("InSb", "GaSb", x, T, lin)
     if key == "AlGaSb":
-        return _zb_ternary("AlSb", "GaSb", x, T)
+        return _zb_ternary("AlSb", "GaSb", x, T, lin)
     if key == "AlInSb":
-        return _zb_ternary("InSb", "AlSb", x, T)
+        return _zb_ternary("InSb", "AlSb", x, T, lin)
     if key == "InAsSb":
-        return _zb_ternary("InSb", "InAs", x, T)
+        return _zb_ternary("InSb", "InAs", x, T, lin)
     if key == "GaAsSb":
-        return _zb_ternary("GaSb", "GaAs", x, T)
+        return _zb_ternary("GaSb", "GaAs", x, T, lin)
     if key == "AlAsSb":
-        return _zb_ternary("AlSb", "AlAs", x, T)
+        return _zb_ternary("AlSb", "AlAs", x, T, lin)
     if key == "AlGaAsSb":
-        return _zb_square(x, y, T, "Al", "Ga", "As", "Sb")
+        return _zb_square(x, y, T, "Al", "Ga", "As", "Sb", lin=lin)
     if key == "InGaAsSb":
-        return _zb_square(x, y, T, "In", "Ga", "As", "Sb")
+        return _zb_square(x, y, T, "In", "Ga", "As", "Sb", lin=lin)
     if key == "AlGaInAs":
         return _triangle({"AlAs": x, "GaAs": y, "InAs": 1 - x - y},
-                         lambda A, B, f: _zb_ternary(A, B, f, T), lambda n: _zb_binary_T(n, T))
+                         lambda A, B, f: _zb_ternary(A, B, f, T, lin), lambda n: _zb_binary_T(n, T))
     raise ValueError(f"Unknown material '{key}'")
 
 
@@ -490,7 +509,7 @@ def _iv_params(key, x, T):
 
 
 # --------------------------------------------------------------------------- public: one alloy
-def alloy(key, x=0.0, y=0.0, T=300.0, nitride_offsets="70:30", pol_set="romanov"):
+def alloy(key, x=0.0, y=0.0, T=300.0, nitride_offsets="70:30", pol_set="romanov", zb_offsets="vm2001"):
     """Unstrained parameters of one material.
 
     Returns a dict with crystal, lattice (a, c), eps, valleys [{name, E, m}], holes [{name, E, m}],
@@ -512,7 +531,7 @@ def alloy(key, x=0.0, y=0.0, T=300.0, nitride_offsets="70:30", pol_set="romanov"
     cr = crystal_of(key)
     out = {"key": key, "crystal": cr, "x": x, "y": y, "T": T}
     if cr == "zb":
-        p = _zb_params(key, x, y, T)
+        p = _zb_params(key, x, y, T, lin=(zb_offsets == "linear"))
         ev = p["VBO"]
         out.update(a=p["a"], c=None, eps=p["eps"], C11=p["C11"], C12=p["C12"], ac=p["ac"], av=p["av"], b=p["b"])
         out["valleys"] = [dict(name="Γ", E=ev + p["EgG"], m=p["meG"]),

@@ -403,3 +403,15 @@ def test_mass_action_and_builtin_voltage():
     ni2 = (n * p).max()
     assert (n * p).min() / ni2 > 0.999
     assert Ec[0] - Ec[-1] == pytest.approx(KB_EV * 300 * np.log(1e17 * 1e17 / ni2), abs=0.005)
+
+
+def test_ingaas_offsets_by_substrate():
+    def qc(sub, x, zbo):
+        d = dict(substrate=dict(material=sub), polarization=dict(zb_offsets=zbo),
+                 stack=[dict(material=sub, thickness=50), dict(material="InGaAs", x=x, thickness=50),
+                        dict(material=sub, thickness=50)])
+        i = solve(d)["interfaces"][0]
+        return -i["dEc"] / (-i["dEc"] + i["dEv"])
+    assert qc("GaAs", 0.2, "auto") == pytest.approx(0.65, abs=0.03)     # strained InGaAs/GaAs, model-solid
+    assert qc("GaAs", 0.2, "vm2001") == pytest.approx(0.38, abs=0.03)
+    assert qc("InP", 0.53, "auto") == pytest.approx(0.44, abs=0.03)     # lattice-matched, VM2001 bowing

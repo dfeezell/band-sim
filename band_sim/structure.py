@@ -14,7 +14,7 @@ DEFAULTS = dict(
     name="Untitled", temperature=300.0,
     substrate=dict(material="GaN", x=0.0, y=0.0),
     orientation=dict(theta=0.0),
-    polarization=dict(scale=1.0, spontaneous=True, piezo=True, band_strain=True, offsets="70:30", set="auto"),
+    polarization=dict(scale=1.0, spontaneous=True, piezo=True, band_strain=True, offsets="70:30", set="auto", zb_offsets="auto"),
     top_contact=dict(type="ohmic", barrier=1.0, charge=0.0, workfunction=4.08, voltage=0.0, metal="Al"),
     bottom_contact=dict(type="ohmic"),
     mesh=dict(factor=1.0),
@@ -79,7 +79,7 @@ def _relax(lay):
         return 0.0
 
 
-def layer_material(lay, f, T, offsets="70:30", pol_set="romanov"):
+def layer_material(lay, f, T, offsets="70:30", pol_set="romanov", zb_offsets="vm2001"):
     """Alloy parameters at fractional position f (0 top, 1 bottom) inside a layer, with grading."""
     x0 = float(lay.get("x") or 0.0)
     y0 = float(lay.get("y") or 0.0)
@@ -87,7 +87,7 @@ def layer_material(lay, f, T, offsets="70:30", pol_set="romanov"):
     y1 = lay.get("y_end")
     x = x0 if x1 in (None, "") else x0 + (float(x1) - x0) * f
     y = y0 if y1 in (None, "") else y0 + (float(y1) - y0) * f
-    return M.alloy(lay["material"], x, y, T, offsets, pol_set)
+    return M.alloy(lay["material"], x, y, T, offsets, pol_set, zb_offsets)
 
 
 def build(design):
@@ -104,7 +104,8 @@ def build(design):
     theta = float(d["orientation"].get("theta", 0.0))
     pol = d["polarization"]
     pol_set = M.resolve_pol_set(pol.get("set"), theta)
-    smat = M.alloy(sub["material"], float(sub.get("x") or 0), float(sub.get("y") or 0), T, pol_set=pol_set)
+    zbo = M.resolve_zb_offsets(pol.get("zb_offsets"), sub["material"])
+    smat = M.alloy(sub["material"], float(sub.get("x") or 0), float(sub.get("y") or 0), T, pol_set=pol_set, zb_offsets=zbo)
     pscale = float(pol.get("scale", 1.0))
     use_sp = bool(pol.get("spontaneous", True))
     use_pz = bool(pol.get("piezo", True))
@@ -131,11 +132,11 @@ def build(design):
             key = (lay["material"], lay.get("x"), lay.get("y"), lay.get("x_end"), lay.get("y_end"),
                    round(f, 4) if graded else 0, _relax(lay))
             if key not in cache:
-                cache[key] = _strained(layer_material(lay, f, T, offsets, pol_set), smat, theta, _relax(lay),
+                cache[key] = _strained(layer_material(lay, f, T, offsets, pol_set, zbo), smat, theta, _relax(lay),
                                        pscale, use_sp, use_pz, band_strain)
             cells.append((xc, h, li, cache[key]))
             xpos += h
-        mid = _strained(layer_material(lay, 0.5, T, offsets, pol_set), smat, theta, _relax(lay), pscale, use_sp, use_pz, band_strain)
+        mid = _strained(layer_material(lay, 0.5, T, offsets, pol_set, zbo), smat, theta, _relax(lay), pscale, use_sp, use_pz, band_strain)
         info.append(dict(label=lay["_label"], name=lay.get("name", ""), material=lay["material"],
                          x=lay.get("x"), y=lay.get("y"), x_end=lay.get("x_end"), y_end=lay.get("y_end"),
                          start=start, end=xpos, thickness=t,

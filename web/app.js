@@ -191,6 +191,7 @@ function initToolbar() {
   g("#g-pscale", (el) => (S.design.polarization.scale = Math.max(0, +el.value || 0) / 100));
   g("#g-bstrain", (el) => (S.design.polarization.band_strain = el.checked));
   g("#g-offsets", (el) => (S.design.polarization.offsets = el.value));
+  g("#g-zboffsets", (el) => (S.design.polarization.zb_offsets = el.value));
   g("#g-polset", (el) => (S.design.polarization.set = el.value));
   g("#g-top", (el) => (S.design.top_contact.type = el.value));
   g("#g-barrier", (el) => (S.design.top_contact.barrier = +el.value || 0));
@@ -230,6 +231,7 @@ function syncToolbar() {
   $("#g-pscale").value = Math.round((d.polarization.scale ?? 1) * 100);
   $("#g-bstrain").checked = d.polarization.band_strain !== false;
   $("#g-offsets").value = d.polarization.offsets === "vm2003" ? "vm2003" : "70:30";
+  $("#g-zboffsets").value = ["vm2001", "linear"].includes(d.polarization.zb_offsets) ? d.polarization.zb_offsets : "auto";
   $("#g-polset").value = ["romanov", "ambacher2002", "prodhomme2013", "ambacher2021", "karpov2007", "dreyer2016", "auto"].includes(d.polarization.set) ? d.polarization.set : "auto";
   $("#g-top").value = d.top_contact.type;
   $("#g-barrier").value = d.top_contact.barrier ?? 1.0;
@@ -248,6 +250,8 @@ function syncToolbar() {
 function syncWz() {
   const wz = S.mat[S.design.substrate.material]?.crystal === "wz" || flatLayers().some((l) => S.mat[l.material]?.crystal === "wz");
   $$(".wz-only").forEach((e) => (e.style.display = wz ? "" : "none"));
+  const inas = flatLayers().some((l) => ["InGaAs", "InAlAs", "AlGaInAs"].includes(l.material));
+  $$(".inas-only").forEach((e) => (e.style.display = inas ? "" : "none"));
 }
 function syncZoom() {
   const v = S.design.view || {}, sc = $("#o-units").value === "um" ? 1e-3 : 1;
