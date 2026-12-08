@@ -19,7 +19,7 @@ out of a group. <i>PNG</i> / <i>SVG</i> save a labeled drawing of the stack.</li
 drag the title bar to move it, Esc closes it). <i>⇲ Dock</i> puts it back under the stack.</li>
 <li><b>Layer properties.</b> Material, composition (slider), thickness, doping and an optional linear composition
 grade. The dopant ionization energy defaults to a typical value for the material (shown in the box) and can be overridden.
-Tick <i>Fully relaxed</i> for a layer that is not strained to the substrate.</li>
+Tick <i>Fully relaxed</i> for a layer that is not strained to the substrate, or give a partial <i>Relaxation</i> in %: the layer's in-plane lattice constant is then a<sub>sub</sub> + R(a<sub>layer</sub> − a<sub>sub</sub>) (and likewise c for semipolar templates), with strain, band shifts and piezoelectric charge following from it. Each layer relaxes relative to the substrate, not to the layer below.</li>
 <li><b>Top bar.</b> Temperature; the substrate, which sets the in-plane lattice constant every coherent layer is strained to;
 the growth orientation (wurtzite only); a polarization scale (100 % = full theoretical charge); and the boundary conditions.</li>
 <li><b>Auto</b> re-solves after every change. Ctrl+Enter solves, Ctrl+Z / Ctrl+Y undo and redo.</li>

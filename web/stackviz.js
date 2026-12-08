@@ -66,7 +66,7 @@ function diagramHTML(opts = {}) {
     const col = colorOf(it), h = dgHeight(+it.thickness);
     const bg = isGraded(it) ? `linear-gradient(${col}, ${shade(col, -0.25)})` : col;
     const dop = it.doping_type === "n" && +it.doping > 0 ? '<span class="badge dop-n" title="n-type (donors)">n</span>' : it.doping_type === "p" && +it.doping > 0 ? '<span class="badge dop-p" title="p-type (acceptors)">p</span>' : "";
-    const tags = `${dop}${isGraded(it) ? '<span class="badge grade">graded</span>' : ""}${it.relaxed ? '<span class="badge">relaxed</span>' : ""}${+it.sheet_charge ? '<span class="badge">σ</span>' : ""}`;
+    const tags = `${dop}${isGraded(it) ? '<span class="badge grade">graded</span>' : ""}${it.relaxed ? '<span class="badge">relaxed</span>' : +it.relaxation ? `<span class="badge">${+it.relaxation}% relaxed</span>` : ""}${+it.sheet_charge ? '<span class="badge">σ</span>' : ""}`;
     return `<div class="dg-layer ${selKey === key ? "sel" : ""}" data-path="${key}" data-drop="layer" ${ed ? 'draggable="true"' : ""}
         style="height:${h.toFixed(1)}px;background:${bg};color:${textOn(col)}" title="${esc(it.name)}: ${esc(matLabel(it))}, ${fmt(+it.thickness, 4)} nm${dopShort(it) ? ", " + dopShort(it) + " cm⁻³" : ""}">
       <span class="dg-name">${esc(it.name)}</span>${tags}<span class="dg-meta">${esc(matLabel(it))} · ${fmt(+it.thickness, 4)} nm${dopShort(it) ? " · " + dopShort(it) : ""}</span></div>`;

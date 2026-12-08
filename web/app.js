@@ -289,7 +289,7 @@ function renderStack() {
       if (open) walk(it.children, p, depth + 1);
     } else {
       const graded = (it.x_end !== null && it.x_end !== undefined && it.x_end !== "") || (it.y_end !== null && it.y_end !== undefined && it.y_end !== "");
-      rows.push(`<div class="row${sel}" data-path="${key}" ${pad}><span class="nm"><span class="sw" style="background:${colorOf(it)}"></span><span class="t">${esc(it.name)}</span>${graded ? '<span class="badge grade">graded</span>' : ""}${it.relaxed ? '<span class="badge">relaxed</span>' : ""}</span>
+      rows.push(`<div class="row${sel}" data-path="${key}" ${pad}><span class="nm"><span class="sw" style="background:${colorOf(it)}"></span><span class="t">${esc(it.name)}</span>${graded ? '<span class="badge grade">graded</span>' : ""}${it.relaxed ? '<span class="badge">relaxed</span>' : +it.relaxation ? `<span class="badge">${+it.relaxation}% relaxed</span>` : ""}</span>
         <span class="mat" title="${esc(S.mat[it.material]?.label || it.material)} ${esc(compText(it))}">${esc(S.mat[it.material]?.label || it.material)} <small>${esc(compText(it))}</small></span>
         <span class="num">${fmt(+it.thickness, 2)}</span><span class="num">${dopText(it)}</span></div>`);
     }
@@ -389,7 +389,8 @@ function renderProps() {
     }
     h += `<div class="sec-h">Interface charge</div><label title="Fixed sheet charge on the top face of this layer, e.g. oxide fixed charge Qf or surface donors (positive = positive charge)">Sheet charge</label>
       <div class="pair"><input type="text" data-f="sheet_charge" value="${+it.sheet_charge ? sci(it.sheet_charge) : "0"}" style="width:110px"> q·cm⁻² <span class="hint">at the top of this layer</span></div>`;
-    if (S.mat[it.material]?.crystal !== "amorph") h += `<div class="sec-h">Strain</div><label></label><label title="Unchecked: coherently strained to the substrate's in-plane lattice"><input type="checkbox" data-f="relaxed" ${it.relaxed ? "checked" : ""}> Fully relaxed (no strain, no piezoelectric charge)</label>`;
+    if (S.mat[it.material]?.crystal !== "amorph") h += `<div class="sec-h">Strain</div><label></label><label title="Unchecked: coherently strained to the substrate's in-plane lattice"><input type="checkbox" data-f="relaxed" ${it.relaxed ? "checked" : ""}> Fully relaxed (no strain, no piezoelectric charge)</label>`
+      + (it.relaxed ? "" : `<label title="Partial relaxation toward the layer's own lattice constant: 0% = pseudomorphic on the substrate, 100% = fully relaxed">Relaxation</label><span><input type="number" data-f="relaxation" min="0" max="100" step="5" value="${+it.relaxation || 0}" style="width:70px"> %</span>`);
     if (def) h += `<div class="full hint">Unstrained at ${fmt(+S.design.temperature, 0)} K: E<sub>g</sub> = ${fmt(def.Eg)} eV, a = ${fmt(def.a, 4)} Å${def.c ? ", c = " + fmt(def.c, 4) + " Å" : ""}, ε<sub>r</sub> = ${fmt(def.eps, 2)}</div>`;
     h += `</div>`;
     box.innerHTML = h;
@@ -418,7 +419,8 @@ function editField(it, el) {
   else if (f === "doping") { const v = Number(String(el.value).replace(/\s/g, "")); if (isFinite(v) && v >= 0) it.doping = v; else { toast("Doping must be a number such as 1e18", true); el.value = sci(it.doping); return; } }
   else if (f === "sheet_charge") { const v = Number(String(el.value).replace(/\s/g, "")); if (isFinite(v)) it.sheet_charge = v; else { toast("Sheet charge must be a number such as 1e12 or -5e11", true); el.value = sci(it.sheet_charge || 0); return; } }
   else if (f === "Ea") it.Ea = el.value === "" ? null : Math.max(0, +el.value);
-  else if (f === "relaxed") it.relaxed = el.checked;
+  else if (f === "relaxed") { it.relaxed = el.checked; rerender = true; }
+  else if (f === "relaxation") it.relaxation = Math.min(100, Math.max(0, +el.value || 0));
   renderStack();
   if (rerender) renderProps();
   changed(false);

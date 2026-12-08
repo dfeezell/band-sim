@@ -69,6 +69,16 @@ def _cell_sizes(t, fine, coarse, ratio=1.2):
     return sizes * (t / sizes.sum())
 
 
+def _relax(lay):
+    """Degree of strain relaxation of a layer, 0 (pseudomorphic) .. 1 (fully relaxed)."""
+    if lay.get("relaxed"):
+        return 1.0
+    try:
+        return min(1.0, max(0.0, float(lay.get("relaxation") or 0.0) / 100.0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def layer_material(lay, f, T, offsets="70:30", pol_set="romanov"):
     """Alloy parameters at fractional position f (0 top, 1 bottom) inside a layer, with grading."""
     x0 = float(lay.get("x") or 0.0)
@@ -121,13 +131,13 @@ def build(design):
             xc = xpos + h / 2
             f = (xc - start) / t
             key = (lay["material"], lay.get("x"), lay.get("y"), lay.get("x_end"), lay.get("y_end"),
-                   round(f, 4) if graded else 0, bool(lay.get("relaxed")))
+                   round(f, 4) if graded else 0, _relax(lay))
             if key not in cache:
-                cache[key] = _strained(layer_material(lay, f, T, offsets, pol_set), smat, theta, bool(lay.get("relaxed")),
+                cache[key] = _strained(layer_material(lay, f, T, offsets, pol_set), smat, theta, _relax(lay),
                                        pscale, use_sp, use_pz, band_strain)
             cells.append((xc, h, li, cache[key]))
             xpos += h
-        mid = _strained(layer_material(lay, 0.5, T, offsets, pol_set), smat, theta, bool(lay.get("relaxed")), pscale, use_sp, use_pz, band_strain)
+        mid = _strained(layer_material(lay, 0.5, T, offsets, pol_set), smat, theta, _relax(lay), pscale, use_sp, use_pz, band_strain)
         info.append(dict(label=lay["_label"], name=lay.get("name", ""), material=lay["material"],
                          x=lay.get("x"), y=lay.get("y"), x_end=lay.get("x_end"), y_end=lay.get("y_end"),
                          start=start, end=xpos, thickness=t,
@@ -192,7 +202,8 @@ def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz, band_strain=Tru
     m["Ppz_n"] = 0.0
     same_family = mat["crystal"] == smat["crystal"]
     if mat["crystal"] == "zb":
-        a_ref = smat["a"] if (same_family and not relaxed) else mat["a"]
+        R = 1.0 if not same_family else float(relaxed)
+        a_ref = smat["a"] + R * (mat["a"] - smat["a"])
         s = S.zb_strain(mat, a_ref)
         m["strain"] = dict(exx=s["exx"], ezz=s["ezz"])
         for v in m["valleys"]:
@@ -200,8 +211,9 @@ def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz, band_strain=Tru
         m["holes"][0]["E"] += s["dEhh"]
         m["holes"][1]["E"] += s["dElh"]
     elif mat["crystal"] == "wz":
-        if same_family and not relaxed:
-            e = S.wz_strain(mat, smat["a"], smat["c"], theta)
+        R = 1.0 if not same_family else float(relaxed)
+        if R < 1.0:
+            e = S.wz_strain(mat, smat["a"] + R * (mat["a"] - smat["a"]), smat["c"] + R * (mat["c"] - smat["c"]), theta)
         else:
             e = np.zeros((3, 3))
         psp, ppz = S.wz_polarization(mat, e, theta)

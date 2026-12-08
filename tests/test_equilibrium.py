@@ -310,3 +310,13 @@ def test_polarization_sets():
         d["polarization"]["set"] = st
         ns[st] = solve(d)["layers"][1]["ns"]
     assert ns["ambacher2021"] < ns["romanov"] < ns["prodhomme2013"]
+
+
+def test_partial_relaxation():
+    d = json.loads(open("examples/algan_gan_hemt.band.json").read())
+    e = {}
+    for R in (0, 50, 100):
+        d["stack"][0]["relaxation"] = R
+        e[R] = solve(d)["layers"][0]["strain"]["exx"]
+    assert e[0] > 0 and e[100] == pytest.approx(0, abs=1e-12)
+    assert e[50] == pytest.approx(0.5 * e[0], rel=0.02)
