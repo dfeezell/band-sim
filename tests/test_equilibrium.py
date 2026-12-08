@@ -68,7 +68,11 @@ def test_nonpolar_and_npolar():
 
 
 def test_semipolar_zero_crossing():
-    """Romanov et al. (2006): the InGaN/GaN polarization discontinuity changes sign near 45 deg."""
+    """InGaN/GaN polarization discontinuity changes sign at a semipolar angle.
+
+    With P1 = 2 e15 eps13 (Voigt engineering shear) the crossing is ~38-39 deg for the Romanov constants.
+    Romanov et al. (2006) quote ~45 deg; their Eq. 14 uses e15*eps13 without the factor 2 (checked:
+    removing it here gives 45.8 deg total, 46.6 deg piezo only, for x = 0.10)."""
     g, m = M.alloy("GaN"), M.alloy("InGaN", 0.10)
     def dP(th):
         a = sum(S.wz_polarization(m, S.wz_strain(m, g["a"], g["c"], th), th))
@@ -77,7 +81,7 @@ def test_semipolar_zero_crossing():
     ths = np.linspace(20, 70, 501)
     vals = np.array([dP(t) for t in ths])
     cross = ths[np.argmax(vals < 0)]
-    assert 38 < cross < 50
+    assert 37.5 < cross < 40
 
 
 def test_miller_angles():

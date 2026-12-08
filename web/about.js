@@ -87,7 +87,9 @@ P<sub>3</sub> = e<sub>31</sub>(ε<sub>11</sub> + ε<sub>22</sub>) + e<sub>33</su
 normal, P<sub>n</sub>, enters the Poisson equation: at an interface the bound sheet charge is σ = P<sub>n</sub>(layer below) − P<sub>n</sub>(layer above),
 and inside a graded layer it becomes a bulk charge −dP/dx. The <i>Pol.</i> setting scales all polarization charges, as is common when
 comparing with experiment (screening by defects or surface states, uncertain constants). For InGaN on GaN the discontinuity changes sign
-near θ ≈ 45°, as in Romanov et al.</p>
+near θ ≈ 38–39° with the Romanov constants. Romanov et al. (2006) report ≈45° because their Eq. 14 multiplies the Voigt e<sub>15</sub> by the
+tensor shear strain ε<sub>13</sub> instead of the engineering strain 2ε<sub>13</sub> (their own appendix uses the factor 2 for the elastic constants);
+with that factor removed this code reproduces their ≈45°.</p>
 
 <h2>Materials and sources</h2>
 <table class="t"><thead><tr><th>Materials</th><th>Parameters</th><th>Source</th></tr></thead><tbody>
