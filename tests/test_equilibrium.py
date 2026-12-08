@@ -325,3 +325,14 @@ def test_partial_relaxation():
         e[R] = solve(d)["layers"][0]["strain"]["exx"]
     assert e[0] > 0 and e[100] == pytest.approx(0, abs=1e-12)
     assert e[50] == pytest.approx(0.5 * e[0], rel=0.02)
+
+
+def test_karpov2007_set():
+    """Karpov (2007) Table 14.1: own a, Cij, e's; c-plane Lambda = e31 - e33 C13/C33 linear in composition."""
+    g = M.alloy("GaN", pol_set="karpov2007")
+    assert (g["a"], g["C13"], g["e31"], g["e15"]) == pytest.approx((3.188, 115, -0.33, -0.33))
+    lam = lambda p: p["e31"] - p["e33"] * p["C13"] / p["C33"]
+    m = M.alloy("InGaN", 0.3, pol_set="karpov2007")
+    n = M.alloy("InN", pol_set="karpov2007")
+    assert lam(m) == pytest.approx(0.7 * lam(g) + 0.3 * lam(n))
+    assert m["a"] == pytest.approx(0.7 * 3.188 + 0.3 * 3.540)

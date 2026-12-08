@@ -61,6 +61,19 @@ POL_SETS = {
                 "InN": dict(e15=-0.43, e31=-0.410, e33=0.810, Psp=-0.042)},
         bow={frozenset(("GaN", "AlN")): dict(Psp=0.019),
              frozenset(("InN", "AlN")): dict(Psp=0.071)}),
+    # S. Yu. Karpov, "Visible light-emitting diodes", ch. 14 in J. Piprek (ed.), Nitride Semiconductor Devices:
+    # Principles and Simulation (Wiley-VCH, 2007), Table 14.1 (the SiLENSe 2.0 set of that time): a, C_ij,
+    # e_ij, Psp. Alloys by Vegard's law for a, C_ij, Psp and for Lambda = e31 - e33 C13/C33 (eqs. 14.1-14.4),
+    # so the c-plane piezo polarization 2 eps_xx Lambda is linear in composition. c is not tabulated there
+    # (c-plane only); it is kept from the default table.
+    "karpov2007": dict(
+        binary={"AlN": dict(a=3.112, C11=395, C12=140, C13=105, C33=395, C44=100,
+                            e33=1.55, e31=-0.58, e15=-0.48, Psp=-0.081),
+                "GaN": dict(a=3.188, C11=375, C12=140, C13=115, C33=385, C44=120,
+                            e33=0.65, e31=-0.33, e15=-0.33, Psp=-0.029),
+                "InN": dict(a=3.540, C11=225, C12=110, C13=95, C33=200, C44=45,
+                            e33=0.43, e31=-0.22, e15=-0.22, Psp=-0.032)},
+        bow={}, lambda_linear=True),
 }
 
 
@@ -73,13 +86,17 @@ def _binary_fractions(key, x, y):
 def _apply_pol_set(p, key, x, y, name):
     st = POL_SETS[name]
     f = _binary_fractions(key, x, y)
-    for k in ("e15", "e31", "e33", "Psp"):
+    for k in st["binary"]["GaN"]:
         v = sum(st["binary"][b][k] * w for b, w in f.items())
         names = list(f)
         for i in range(len(names)):
             for j in range(i + 1, len(names)):
                 v += f[names[i]] * f[names[j]] * st["bow"].get(frozenset((names[i], names[j])), {}).get(k, 0.0)
         p[k] = v
+    if st.get("lambda_linear"):
+        lam = sum((st["binary"][b]["e31"] - st["binary"][b]["e33"] * st["binary"][b]["C13"] / st["binary"][b]["C33"])
+                  * w for b, w in f.items())
+        p["e31"] = lam + p["e33"] * p["C13"] / p["C33"]
 
 # --------------------------------------------------------------------------- zinc-blende binaries (VM2001)
 # Valley DOS masses: m_dos = N^(2/3) (ml mt^2)^(1/3), N = 3 (X), 4 (L).
