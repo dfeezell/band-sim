@@ -29,7 +29,7 @@ while the Python engine downloads into the browser).
   (quantum wells), graded compositions, n/p doping with incomplete ionization, fixed interface sheet charges; pop-out layer editor.
 - **Materials:** GaAs, AlAs, InAs, InP, GaP, AlP and AlGaAs, InGaAs, InAlAs, InGaP, AlInP, GaAsP, InAsP, InGaAsP, AlGaInAs
   (Vurgaftman, Meyer and Ram-Mohan 2001: Γ/X/L valleys, offsets, deformation potentials); GaN, AlN, InN, AlGaN, InGaN,
-  AlInN, AlInGaN (Vurgaftman and Meyer 2003; polarization constants as in Romanov et al. 2006); the antimonides GaSb, AlSb,
+  AlInN, AlInGaN (Vurgaftman and Meyer 2003; polarization constants selectable; default Auto = Dreyer et al. PRX 2016 for c-plane, Prodhomme et al. PRB 2013 for tilted growth); the antimonides GaSb, AlSb,
   InSb, InGaSb, AlGaSb, AlInSb, InAsSb, GaAsSb, AlAsSb, AlGaAsSb, InGaAsSb; Si, Ge and SiGe; gate dielectrics SiO₂, Si₃N₄, Al₂O₃,
   HfO₂, ZrO₂. All on one absolute (vacuum-referenced) energy scale.
 - **MOS gates:** metal gate with work function and gate voltage (V<sub>G</sub> slider), surface potential and semiconductor charge.
