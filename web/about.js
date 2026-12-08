@@ -95,7 +95,7 @@ near θ ≈ 45°, as in Romanov et al.</p>
 <tr><td>In<sub>1−x</sub>Ga<sub>x</sub>As<sub>y</sub>P<sub>1−y</sub>, Al<sub>x</sub>Ga<sub>y</sub>In<sub>1−x−y</sub>As</td><td>Interpolated from the ternaries with the quaternary formulas of the same paper</td><td>ditto</td></tr>
 <tr><td>GaN, AlN, InN, AlGaN, InGaN, AlInN, AlInGaN</td><td>Gaps (Varshni) and bowing 0.8 / 1.4 / 2.5 eV</td><td>Vurgaftman and Meyer, J. Appl. Phys. 94, 3675 (2003)</td></tr>
 <tr><td></td><td>Lattice, elastic, piezoelectric constants; P<sub>sp</sub></td><td>Romanov et al. (2006), with P<sub>sp</sub> from Bernardini, Fiorentini and Vanderbilt, PRB 56, R10024 (1997)</td></tr>
-<tr><td></td><td>Band offsets: ΔE<sub>c</sub> : ΔE<sub>v</sub> = 70 : 30</td><td>common practice</td></tr>
+<tr><td></td><td>Band offsets (toolbar <i>Offsets</i>): ΔE<sub>c</sub> : ΔE<sub>v</sub> = 70 : 30 (default), or absolute valence-band energies GaN −2.64, AlN −3.44, InN −2.34 eV interpolated linearly (InN/GaN ≈ 89 : 11, AlN/GaN ≈ 71 : 29)</td><td>common practice; Vurgaftman and Meyer, J. Appl. Phys. 94, 3675 (2003), Table II</td></tr>
 <tr><td>GaSb, AlSb, InSb, InGaSb, AlGaSb, AlInSb, InAsSb, GaAsSb, AlAsSb, AlGaAsSb, InGaAsSb</td><td>As for the other III-Vs</td><td>Vurgaftman, Meyer and Ram-Mohan (2001)</td></tr>
 <tr><td>Si, Ge, Si<sub>1−x</sub>Ge<sub>x</sub></td><td>X, L and Γ valleys (Varshni), DOS masses; electron affinities 4.05 and 4.0 eV; SiGe interpolated linearly
 (X → L crossover near x = 0.85), unstrained</td><td>Thurmond, J. Electrochem. Soc. 122, 1133 (1975); Green, J. Appl. Phys. 67, 2944 (1990); Weber and Alonso, PRB 40, 5683 (1989)</td></tr>
