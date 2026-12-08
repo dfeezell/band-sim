@@ -658,7 +658,9 @@ function plotMaterial() {
     react("plot-mat", tr, lay);
   }
   let p;
-  try { p = call("material_info", key, +$("#m-x").value || 0, +$("#m-y").value || 0, T).material; } catch (e) { toast(e.message, true); return; }
+  const pol = (S.design && S.design.polarization) || {};
+  const th = (S.design && S.design.orientation && +S.design.orientation.theta) || 0;
+  try { p = call("material_info", key, +$("#m-x").value || 0, +$("#m-y").value || 0, T, pol.set || "auto", pol.offsets || "70:30", th).material; } catch (e) { toast(e.message, true); return; }
   const row = (k, v, u = "") => `<tr><td>${k}</td><td class="n">${v}</td><td>${u}</td></tr>`;
   let h = `<h4 class="tt" style="margin-left:0">${esc(m.label)}${m.ncomp ? ` at x = ${fmt(+$("#m-x").value || 0)}${m.ncomp > 1 ? `, y = ${fmt(+$("#m-y").value || 0)}` : ""}` : ""}, unstrained, ${fmt(T, 0)} K</h4>
     <table class="t" style="width:auto"><tbody>`;
@@ -670,8 +672,10 @@ function plotMaterial() {
   if (p.a) h += row("Lattice constant a" + (p.c ? ", c" : ""), fmt(p.a, 5) + (p.c ? ", " + fmt(p.c, 5) : ""), "Å");
   h += row("Static dielectric constant ε<sub>r</sub>", fmt(p.eps, 3));
   if (p.crystal === "wz") {
-    h += row("P<sub>sp</sub>", fmt(p.Psp, 4), "C/m²");
-    h += row("e<sub>31</sub>, e<sub>33</sub>, e<sub>15</sub>", `${fmt(p.e31, 3)}, ${fmt(p.e33, 3)}, ${fmt(p.e15, 3)}`, "C/m²");
+    const setName = { romanov: "Romanov 2006", prodhomme2013: "Prodhomme 2013", ambacher2021: "Ambacher 2021", ambacher2002: "Ambacher 2002", karpov2007: "Karpov 2007", dreyer2016: "Dreyer 2016" }[p.pol_set] || p.pol_set;
+    h += row("Polarization set (from the design)", setName);
+    h += row("P<sub>sp</sub>" + (p.pol_set === "dreyer2016" ? " (hexagonal reference, shifted so GaN = −0.035; only differences matter)" : ""), fmt(p.Psp, 4), "C/m²");
+    h += row("e<sub>31</sub>" + (p.pol_set === "dreyer2016" ? " (improper)" : "") + ", e<sub>33</sub>, e<sub>15</sub>", `${fmt(p.e31, 3)}, ${fmt(p.e33, 3)}, ${fmt(p.e15, 3)}`, "C/m²");
     h += row("C<sub>11</sub>, C<sub>12</sub>, C<sub>13</sub>, C<sub>33</sub>, C<sub>44</sub>", [p.C11, p.C12, p.C13, p.C33, p.C44].map((v) => fmt(v, 1)).join(", "), "GPa");
   } else if (p.crystal === "zb") {
     h += row("C<sub>11</sub>, C<sub>12</sub>", `${fmt(p.C11, 1)}, ${fmt(p.C12, 1)}`, "GPa");

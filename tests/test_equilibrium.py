@@ -351,3 +351,32 @@ def test_dreyer2016_set():
     assert M.resolve_pol_set("auto", 0) == "dreyer2016"
     assert M.resolve_pol_set("auto", 62.0) == "prodhomme2013"
     assert M.resolve_pol_set("bogus", 0) == "romanov"
+
+
+def _bulk(mat, typ, N, x=0.0):
+    d = dict(substrate=dict(material=mat, x=x), stack=[dict(material=mat, x=x, thickness=2000, doping_type=typ, doping=N)])
+    b = solve(d)["bands"]
+    i = len(b["x"]) // 2
+    return b["n"][i], b["p"][i]
+
+
+def test_heavy_doping_ionization():
+    """Above the Mott density dopants are fully ionized; below it the ionization energy is lowered."""
+    from band_sim.structure import mott_density, ionization_energy
+    assert mott_density(0.006, 12.9) / 1e6 == pytest.approx(2.2e16, rel=0.1)      # GaAs donors
+    assert mott_density(0.045, 11.7) / 1e6 == pytest.approx(6.9e18, rel=0.1)      # Si:P, Si:B
+    assert ionization_energy(0.17, 1e25, 9.5) == pytest.approx(0.17 * (1 - (1e25 / mott_density(0.17, 9.5)) ** (1 / 3)))
+    assert _bulk("GaAs", "n", 1e18)[0] == pytest.approx(1e18, rel=0.01)
+    assert _bulk("Si", "n", 1e20)[0] == pytest.approx(1e20, rel=0.01)
+    n, p = _bulk("GaN", "p", 1e19)
+    assert 3e17 < p < 3e18                                                          # Mg: a few % to ~20 % active
+
+
+def test_input_validation_and_warnings():
+    with pytest.raises(ValueError):
+        M.alloy("AlInGaN", 0.7, 0.5)
+    with pytest.raises(ValueError):
+        M.alloy("AlGaN", 1.2)
+    r = solve(dict(top_contact=dict(type="schottky", barrier=5.0),
+                   stack=[dict(material="GaN", thickness=300, doping_type="n", doping=1e17)]))
+    assert any("Schottky barrier" in w for w in r["warnings"])

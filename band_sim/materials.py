@@ -500,6 +500,15 @@ def alloy(key, x=0.0, y=0.0, T=300.0, nitride_offsets="70:30", pol_set="romanov"
     """
     if key not in CATALOG_KEYS:
         raise ValueError(f"Unknown material '{key}'")
+    x, y = float(x or 0.0), float(y or 0.0)
+    tol = 1e-9
+    if not (-tol <= x <= 1 + tol and -tol <= y <= 1 + tol):
+        raise ValueError(f"{key}: composition must lie between 0 and 1 (x = {x:g}, y = {y:g}).")
+    if key in ("AlInGaN", "AlGaInAs") and x + y > 1 + tol:
+        raise ValueError(f"{key}: x + y must not exceed 1 (x = {x:g}, y = {y:g}).")
+    x, y = min(max(x, 0.0), 1.0), min(max(y, 0.0), 1.0)
+    if T <= 0:
+        raise ValueError("Temperature must be positive.")
     cr = crystal_of(key)
     out = {"key": key, "crystal": cr, "x": x, "y": y, "T": T}
     if cr == "zb":

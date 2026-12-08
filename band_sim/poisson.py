@@ -43,8 +43,9 @@ def charge(st, phi):
     w = G_A * _exp((ev - phi + st["Ea"]) / kT)
     ndp = st["Nd"] / (1 + u)
     nam = st["Na"] / (1 + w)
-    dndp = -st["Nd"] * u / (1 + u) ** 2 / kT
-    dnam = st["Na"] * w / (1 + w) ** 2 / kT
+    with np.errstate(divide="ignore", over="ignore"):
+        dndp = -st["Nd"] / (u + 2.0 + 1.0 / u) / kT     # = -Nd u / (1 + u)^2 / kT, overflow-safe
+        dnam = st["Na"] / (w + 2.0 + 1.0 / w) / kT
     dndp = np.nan_to_num(dndp); dnam = np.nan_to_num(dnam)
     rho = Q * (p - n + ndp - nam)
     drho = Q * (dp - dn + dndp - dnam)

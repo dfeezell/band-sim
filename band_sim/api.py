@@ -14,7 +14,7 @@ from .structure import build, with_defaults
 from .materials import VACUUM_VM
 from .poisson import solve
 
-VERSION = "0.1.0"
+VERSION = "0.2.19"
 
 
 def _clean(v):
@@ -54,8 +54,10 @@ def material_catalog():
 
 
 @_wrap
-def material_info(key, x=0.0, y=0.0, T=300.0):
-    m = M.alloy(key, float(x), float(y), float(T))
+def material_info(key, x=0.0, y=0.0, T=300.0, pol_set=None, offsets="70:30", theta=0.0):
+    pset = M.resolve_pol_set(pol_set, float(theta or 0.0))
+    m = M.alloy(key, float(x), float(y), float(T), "vm2003" if offsets == "vm2003" else "70:30", pset)
+    m["pol_set"] = pset
     return dict(material=m)
 
 
@@ -186,7 +188,35 @@ def equilibrium(design):
     warnings = []
     if not r["converged"]:
         warnings.append("The Poisson solver did not fully converge; results may be inaccurate.")
-    subst = with_defaults(design)["substrate"]
+    dd = with_defaults(design)
+    theta = float(dd["orientation"].get("theta", 0.0))
+    pset = M.resolve_pol_set(dd["polarization"].get("set"), theta)
+    if any(m["crystal"] == "wz" for m in st["mats"]):
+        summary["pol_set"] = pset
+    if pset in ("dreyer2016", "karpov2007", "ambacher2021") and min(abs(theta), abs(180 - theta)) > 1e-6 \
+            and any(m["crystal"] == "wz" for m in st["mats"]):
+        warnings.append(f"The {pset} polarization set is a c-plane set; at this tilted orientation its shear "
+                        "coefficient e15 is borrowed. Auto or Prodhomme 2013 is the consistent choice here.")
+    tc = dd["top_contact"]
+    if tc.get("type") == "schottky":
+        phib = float(tc.get("barrier", 1.0))
+        eg0 = float(st["mats"][0]["Eg"])
+        if phib < 0 or phib > eg0:
+            warnings.append(f"The Schottky barrier ({phib:g} eV) lies outside the band gap of the top layer "
+                            f"(0 to {eg0:.2f} eV), which is not physical.")
+    if tc.get("type") == "free" and abs(surf["top"]) > 5e12:
+        warnings.append(f"Free surface: the polarization bound charge there ({surf['top']:.2e} q/cm²) is left "
+                        "uncompensated. Real surfaces are largely neutralized by surface states; consider a Schottky "
+                        "top contact or a compensating surface charge.")
+    amorph = np.array([m["crystal"] == "amorph" for m in st["mats"]])
+    if amorph.any():
+        cf = np.zeros(len(E_face), dtype=bool)
+        cf[:-1] |= amorph; cf[1:] |= amorph
+        Eox = float(np.max(np.abs(E_face[cf]))) * 1e-8     # MV/cm
+        if Eox > 10:
+            warnings.append(f"The field in the insulator reaches {Eox:.0f} MV/cm, beyond typical dielectric breakdown "
+                            "(about 10 MV/cm for SiO2).")
+    subst = dd["substrate"]
     if any(m["crystal"] not in (M.crystal_of(subst["material"]), "amorph") for m in st["mats"]):
         warnings.append("Some layers are a different crystal type from the substrate: they are treated as relaxed.")
     return dict(bands=bands, field=field, layers=layers, interfaces=interfaces, surface_sigma=surf,

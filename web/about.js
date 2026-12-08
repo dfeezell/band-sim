@@ -43,7 +43,13 @@ the Γ, X and L valleys for zinc-blende materials (so indirect AlGaAs is handled
 F<sub>1/2</sub> uses the Bednarczyk approximation (error &lt; 0.4 %).</li>
 <li>Incomplete ionization: N<sub>D</sub><sup>+</sup> = N<sub>D</sub> / (1 + 2 exp((E<sub>F</sub> − E<sub>D</sub>)/kT)),
 N<sub>A</sub><sup>−</sup> = N<sub>A</sub> / (1 + 4 exp((E<sub>A</sub> − E<sub>F</sub>)/kT)). Defaults: Mg in GaN 170 meV (rising
-linearly to 510 meV in AlN), Si in GaN 15 meV, shallow donors and acceptors in III-Vs 6 and 30 meV, P and B in Si 45 meV.</li>
+linearly to 510 meV in AlN), Si in GaN 15 meV, shallow donors and acceptors in III-Vs 6 and 30 meV, P and B in Si 45 meV (these are the dilute-limit values).</li>
+<li>Heavy doping: the ionization energy falls with concentration as E = E<sub>0</sub> − αN<sup>1/3</sup> (Pearson and Bardeen),
+with α fixed by the Mott density N<sub>c</sub> of that dopant, E = E<sub>0</sub>(1 − (N/N<sub>c</sub>)<sup>1/3</sup>). N<sub>c</sub> follows
+from the Mott criterion N<sub>c</sub><sup>1/3</sup>a = 0.26 with the hydrogenic radius a = e²/(8πε<sub>0</sub>ε<sub>r</sub>E<sub>0</sub>): about 2×10<sup>16</sup> cm<sup>−3</sup>
+for donors in GaAs and InP, 7×10<sup>18</sup> for P and B in Si, 1.4×10<sup>17</sup> for Si in GaN and 2×10<sup>20</sup> for Mg in GaN
+(so E<sub>A</sub> ≈ 125 meV at 10<sup>19</sup>, close to measured values). Above N<sub>c</sub> the dopants are fully ionized.
+Not included yet: band-gap narrowing at high doping, and compensation (for example self-compensation of Mg above about 10<sup>19</sup>).</li>
 </ul>
 <h3>Boundary conditions</h3>
 <ul>

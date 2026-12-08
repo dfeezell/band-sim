@@ -169,16 +169,44 @@ def build(design):
         ion = lay.get("Ea")
         if typ == "n" and conc > 0:
             Nd[i] = conc
-            Ed[i] = (m["Ed"] if ion in (None, "") else float(ion)) * 1e-3
+            Ed[i] = ionization_energy((m["Ed"] if ion in (None, "") else float(ion)) * 1e-3, conc, m["eps"])
         elif typ == "p" and conc > 0:
             Na[i] = conc
-            Ea[i] = (m["Ea"] if ion in (None, "") else float(ion)) * 1e-3
+            Ea[i] = ionization_energy((m["Ea"] if ion in (None, "") else float(ion)) * 1e-3, conc, m["eps"])
 
     first_cell = np.array([np.argmax(li == k) for k in range(len(info))])
     return dict(design=d, T=T, layers=info, first_cell=first_cell, x=xs, h=hs, layer=li, Ec=Ec, mc=mc, Ev=Ev, mv=mv,
                 Nc=eff_dos(mc, T), Nv=eff_dos(mv, T), eps=eps, Pn=Pn, Nd=Nd, Na=Na, Ed=Ed, Ea=Ea,
                 valley_names=_names(mats, "valleys", nval), hole_names=_names(mats, "holes", nhol),
                 mats=mats, total=xpos)
+
+
+FULLY_IONIZED = -50.0     # eV: an ionization energy this negative makes the dopant level always empty
+
+
+def mott_density(E0, eps):
+    """Mott critical density (m^-3) of a dopant with ionization energy E0 (eV) in a host of permittivity eps.
+
+    Hydrogenic radius from the ionization energy, a = Ry a0 / (eps E0) = e^2 / (8 pi eps0 eps E0), and the
+    Mott criterion N_c^(1/3) a = 0.26 (Edwards and Sienko, PRB 17, 2575 (1978)). Gives about 2e16 cm^-3 for
+    GaAs donors, 7e18 for Si:P and Si:B, 2e20 for Mg in GaN.
+    """
+    a = 13.605693 * 0.0529177e-9 / (eps * max(E0, 1e-6))
+    return (0.26 / a) ** 3
+
+
+def ionization_energy(E0, N, eps):
+    """Ionization energy lowered by dopant concentration, Pearson-Bardeen form E = E0 - alpha N^(1/3).
+
+    alpha is fixed by the Mott density: E = E0 (1 - (N/N_c)^(1/3)). At and above N_c the dopants form an
+    impurity band merged with the host band and are counted as fully ionized.
+    """
+    if E0 <= 0 or N <= 0:
+        return E0
+    Nc = mott_density(E0, eps)
+    if N >= Nc:
+        return FULLY_IONIZED
+    return E0 * (1.0 - (N / Nc) ** (1.0 / 3.0))
 
 
 def _names(mats, which, k):
