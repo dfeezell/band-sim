@@ -164,7 +164,7 @@ h4.tt { margin: 14px 12px 4px; font-size: 13px; }
 #plot-carriers { height: 300px; }
 #plot-field { height: 260px; }
 #plot-pot, #plot-rho { height: 260px; }
-.card.hidden { display: none; }
+.card.hidden, .note.hidden { display: none; }
 .plot-bar { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .plot-bar .pb { border: 1px solid var(--line); background: #fff; border-radius: 5px; padding: 2px 8px; font-size: 12px; cursor: pointer; color: var(--ink-2); }
 .plot-bar .pb:hover { background: var(--line-2); }

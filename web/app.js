@@ -126,8 +126,8 @@ function listOf(path) { let items = S.design.stack; for (let k = 0; k < path.len
 
 function pushHistory(force = false) {
   const now = Date.now();
-  if (!force && now - S.lastPush < 700) return;
-  S.lastPush = now;
+  if (!force && S.lastSoft && now - S.lastPush < 700) return;   // merge rapid edits (typing, slider drags) into one step
+  S.lastPush = now; S.lastSoft = !force;
   S.hist.push(JSON.stringify(S.design)); if (S.hist.length > 200) S.hist.shift();
   S.fut = []; updUndo();
 }

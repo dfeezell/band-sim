@@ -1,0 +1,538 @@
+"""Automated browser test of the GAMMA-Band page.
+
+Drives the real page in headless Chromium (Playwright) and checks, for every
+example on every tab, that nothing breaks or overlaps:
+
+* no JavaScript errors and no failed solves;
+* every visible plot is drawn, and no two pieces of plot text (tick labels,
+  axis titles, legend entries, annotations) overlap or spill outside the plot;
+* the stacked depth plots share the same left and right margins (aligned axes);
+* no NaN / undefined / Infinity is shown, and nothing makes the page scroll sideways;
+* the stack panel and the tab panel do not overlap.
+
+Workflows: edit then undo and redo; save then reopen; every CSV export and the
+PNG/SVG buttons; a parameter sweep with every output; surface states,
+depletion overlay, Si/Ge strain and the plot options; stack editing; every
+material on the Materials tab. Browser zoom from 80 % to 150 % on every tab.
+
+Run:   python -m pytest tests/browser -q          (about 3-4 minutes)
+Needs: pip install pytest playwright  and  python -m playwright install chromium
+       (skipped automatically when Playwright is missing).
+
+By default the page talks to the Python engine through a small local server
+(server.py + pyodide_stub.js), so no internet connection is needed and the test
+checks the same Python code the unit tests check. Set GAMMA_REAL_PYODIDE=1 to
+load the real Pyodide and Plotly from the CDN instead (slower; needs internet).
+GAMMA_CHROME=/path/to/chrome picks the browser binary.
+"""
+import csv
+import io
+import json
+import math
+import os
+import re
+
+import pytest
+
+pw = pytest.importorskip("playwright.sync_api")
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+REAL = os.environ.get("GAMMA_REAL_PYODIDE") == "1"
+TABS = ["bands", "sweep", "layers", "materials", "about"]
+EXAMPLES = sorted(f for f in os.listdir(os.path.join(ROOT, "examples")) if f.endswith(".band.json"))
+ZOOMS = [0.8, 0.9, 1.0, 1.1, 1.25, 1.5]
+ZOOM_EXAMPLES = ["si_pn_junction.band.json", "ingan_mqw_led_cplane.band.json", "si_mos_inversion.band.json",
+                 "si_sige_strained_si_modfet.band.json"]
+BASE_W, BASE_H = 1280, 800
+
+
+def _plotly_js():
+    try:
+        import plotly
+        p = os.path.join(os.path.dirname(plotly.__file__), "package_data", "plotly.min.js")
+        return p if os.path.exists(p) else None
+    except ImportError:
+        return None
+
+
+# Runs in the page: returns a list of problems in what is visible now.
+CHECK_JS = r"""
+(opts) => {
+  const out = [];
+  const vis = (e) => { const r = e.getBoundingClientRect(); return e.offsetParent !== null && r.width > 0 && r.height > 0; };
+  const R = (e) => e.getBoundingClientRect();
+  const inter = (a, b, tol) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > tol && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > tol;
+  const tab = document.querySelector(".tab.active");
+  // plots
+  for (const el of tab.querySelectorAll(".js-plotly-plot, .plot")) {
+    if (!vis(el)) continue;
+    const id = el.id || "(plot)";
+    if (!el._fullLayout || !el.querySelector(".main-svg")) { if (!opts.allowEmpty || !opts.allowEmpty.includes(id)) out.push(`${id}: not drawn`); continue; }
+    if (!el.data || !el.data.length) { out.push(`${id}: no traces`); continue; }
+    const box = R(el);
+    const sel = ".xtick text, .ytick text, .y2tick text, .x2tick text, .g-xtitle text, .g-ytitle text, .g-y2title text, .legendtext, .annotation-text";
+    const texts = [...el.querySelectorAll(sel)].filter((t) => t.textContent.trim() && !t.closest(".hoverlayer"))
+      .map((t) => ({ t, r: R(t), s: t.textContent.trim().slice(0, 30) })).filter((o) => o.r.width > 0 && o.r.height > 0);
+    for (const o of texts) {
+      if (o.r.left < box.left - 2 || o.r.right > box.right + 2 || o.r.top < box.top - 2 || o.r.bottom > box.bottom + 2)
+        out.push(`${id}: text "${o.s}" spills outside the plot`);
+    }
+    for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++)
+      if (inter(texts[i].r, texts[j].r, 1)) out.push(`${id}: "${texts[i].s}" overlaps "${texts[j].s}"`);
+    for (const t of el.querySelectorAll(".xtick text, .ytick text, .y2tick text"))
+      if (/NaN|undefined|Infinity/.test(t.textContent)) out.push(`${id}: bad tick "${t.textContent}"`);
+  }
+  // aligned stacked depth plots
+  const sync = ["plot-bands", "plot-pot", "plot-field", "plot-rho", "plot-carriers"].map((i) => document.getElementById(i)).filter((e) => e && vis(e) && e._fullLayout);
+  if (sync.length > 1) {
+    const l = sync.map((e) => e._fullLayout._size.l), r = sync.map((e) => e._fullLayout._size.r);
+    if (Math.max(...l) - Math.min(...l) > 1.5 || Math.max(...r) - Math.min(...r) > 1.5) out.push(`depth plots not aligned: l=${l.map(Math.round)} r=${r.map(Math.round)}`);
+    const xs = sync.map((e) => R(e.querySelector(".nsewdrag") || e).left);
+    if (Math.max(...xs) - Math.min(...xs) > 2) out.push(`depth plot areas start at different x: ${xs.map(Math.round)}`);
+  }
+  // shown text
+  const shown = [tab, document.getElementById("stack"), document.getElementById("props"), document.querySelector("header")].filter(Boolean).map((e) => e.innerText).join("\n");
+  const m = shown.match(/.{0,40}\b(NaN|undefined|Infinity)\b.{0,20}/);
+  if (m) out.push(`shown text contains ${m[1]}: "${m[0].trim()}"`);
+  // sideways overflow and overlap of the two panels
+  const de = document.documentElement;
+  if (de.scrollWidth > de.clientWidth + 1) out.push(`page scrolls sideways (${de.scrollWidth} > ${de.clientWidth})`);
+  for (const c of tab.querySelectorAll(".card, .plot-opts, .kpis"))
+    if (vis(c) && c.scrollWidth > c.clientWidth + 2) out.push(`${c.className} ${c.id || ""} overflows sideways (${c.scrollWidth} > ${c.clientWidth})`);
+  const L = document.querySelector("section.left"), Rt = document.querySelector("section.right");
+  if (L && Rt && inter(R(L), R(Rt), 1)) out.push("stack panel overlaps the tab panel");
+  const st = document.getElementById("status");
+  if (st && st.classList.contains("err")) out.push(`solver error: ${st.textContent}`);
+  return out;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def server():
+    import server as srvmod
+    srv, port = srvmod.start(0)
+    yield f"http://127.0.0.1:{port}"
+    srv.shutdown()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with pw.sync_playwright() as p:
+        exe = os.environ.get("GAMMA_CHROME")
+        try:
+            b = p.chromium.launch(executable_path=exe) if exe else p.chromium.launch()
+        except Exception as e:  # no browser installed
+            pytest.skip(f"Chromium not available: {e}")
+        yield b
+        b.close()
+
+
+class App:
+    """A page with the app loaded, plus helpers."""
+
+    def __init__(self, browser, base, w=BASE_W, h=BASE_H):
+        self.ctx = browser.new_context(viewport={"width": w, "height": h}, accept_downloads=True)
+        self.pg = self.ctx.new_page()
+        self.errors = []
+        self.pg.on("pageerror", lambda e: self.errors.append(f"page error: {e}"))
+        self.pg.on("console", self._console)
+        if not REAL:
+            self.pg.route("**/pyodide.js", lambda r: r.fulfill(path=os.path.join(HERE, "pyodide_stub.js"), content_type="text/javascript"))
+            pj = _plotly_js()
+            if pj:
+                self.pg.route("**/plotly.min.js", lambda r: r.fulfill(path=pj, content_type="text/javascript"))
+            self.pg.route("**/fonts.googleapis.com/**", lambda r: r.abort())
+            self.pg.route("**/fonts.gstatic.com/**", lambda r: r.abort())
+        self.pg.goto(base + "/index.html")
+        self.pg.wait_for_function("document.querySelector('#loading').classList.contains('hidden')", timeout=180000)
+        self.settle_solve()
+
+    def _console(self, m):
+        if m.type != "error":
+            return
+        url = (m.location or {}).get("url", "")
+        if not REAL and "Failed to load resource" in m.text and ("fonts." in url or not url):
+            return      # web fonts are blocked on purpose in the offline test
+        self.errors.append(f"console error: {m.text} {url}")
+
+    def close(self):
+        self.ctx.close()
+
+    # -- waiting
+    def mark(self):
+        self.pg.evaluate("window.__res = S.res")
+
+    def wait_solved(self, timeout=60000):
+        self.pg.wait_for_function("S.res && S.res !== window.__res", timeout=timeout)
+        self.pg.wait_for_timeout(450)      # plots render, then the margin alignment runs (120 + 250 ms)
+
+    def settle_solve(self):
+        self.pg.wait_for_function("!!S.res", timeout=60000)
+        self.pg.wait_for_timeout(450)
+
+    def do(self, js, solve=True):
+        """Run js in the page; if solve, wait for the re-solve it triggers."""
+        if solve:
+            self.mark()
+        self.pg.evaluate(js)
+        if solve:
+            self.wait_solved()
+
+    def load(self, ex):
+        self.mark()
+        self.pg.evaluate(f"loadExample('{ex}')")
+        self.wait_solved()
+
+    def tab(self, name):
+        self.pg.click(f"#tabs button[data-tab={name}]")
+        self.pg.wait_for_timeout(350 if name in ("bands", "materials") else 120)
+
+    def check(self, where, allow_empty=()):
+        probs = self.pg.evaluate(CHECK_JS, {"allowEmpty": list(allow_empty)})
+        return [f"{where}: {p}" for p in probs]
+
+    def select_layer(self, path):
+        """Select a stack item (switches the stack panel to the list view)."""
+        if not self.pg.is_visible(f'#stack .row[data-path="{path}"]'):
+            self.pg.click("#view-seg button[data-view=list]")
+        self.pg.click(f'#stack .row[data-path="{path}"]')
+
+    def summary(self):
+        return self.pg.evaluate("S.res.summary")
+
+    def download(self, click):
+        with self.pg.expect_download() as d:
+            click()
+        path = d.value.path()
+        with open(path, encoding="utf-8") as f:
+            return d.value.suggested_filename, f.read()
+
+    def run_sweep(self, steps=5, param=None):
+        if param:
+            self.pg.select_option("#sw-param", param)
+        self.pg.fill("#sw-steps", str(steps))
+        self.pg.click("#sw-run")
+        self.pg.wait_for_function("!SW.running && SW.data", timeout=180000)
+        self.pg.wait_for_timeout(300)
+
+
+@pytest.fixture()
+def app(browser, server):
+    a = App(browser, server)
+    yield a
+    a.close()
+
+
+def _close(a, b, rel=1e-6):
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return math.isclose(a, b, rel_tol=rel, abs_tol=1e-12)
+    return a == b
+
+
+def _same_summary(s1, s2, rel=1e-6):
+    keys = [k for k in s1 if isinstance(s1[k], (int, float)) and k not in ("iterations",)]
+    return [k for k in keys if not _close(s1[k], s2.get(k), rel)]
+
+
+def _check_csv(name, text):
+    """A CSV export: one or more tables separated by blank lines, each with a header."""
+    probs = []
+    if re.search(r"\b(NaN|undefined|null)\b", text):
+        probs.append(f"{name}: contains NaN/undefined/null")
+    tables = [t for t in re.split(r"\n\s*\n", text.strip()) if t.strip()]
+    for k, t in enumerate(tables):
+        rows = [r for r in csv.reader(io.StringIO(t)) if r and not r[0].startswith("#")]
+        if len(rows) < 2:
+            probs.append(f"{name}, table {k + 1}: no data rows")
+        widths = {len(r) for r in rows}
+        if len(widths) > 1:
+            probs.append(f"{name}, table {k + 1}: rows have different numbers of columns {sorted(widths)}")
+    return probs
+
+
+# ---------------------------------------------------------------------------------------- tests
+
+def test_every_example_every_tab(app):
+    """Load each example, visit every tab, and check plots, text and layout."""
+    probs = []
+    for ex in EXAMPLES:
+        app.load(ex)
+        s = app.summary()
+        if not s.get("converged"):
+            probs.append(f"{ex}: solver did not converge")
+        for t in TABS:
+            app.tab(t)
+            if t == "sweep":
+                app.run_sweep(steps=4)
+                for out in app.pg.eval_on_selector_all("#sw-out option", "os => os.map(o => o.value)"):
+                    app.pg.select_option("#sw-out", out)
+                    app.pg.wait_for_timeout(60)
+                    probs += app.check(f"{ex} / sweep / {out}")
+            else:
+                probs += app.check(f"{ex} / {t}")
+        app.tab("bands")
+    probs += app.errors
+    assert not probs, "\n".join(probs)
+
+
+def test_zoom_levels(browser, server):
+    """Browser zoom 80-150 % (same window, larger or smaller CSS pixels) on every tab."""
+    probs = []
+    for z in ZOOMS:
+        a = App(browser, server, w=round(BASE_W / z), h=round(BASE_H / z))
+        try:
+            for ex in ZOOM_EXAMPLES:
+                a.load(ex)
+                for t in TABS:
+                    a.tab(t)
+                    if t == "sweep":
+                        a.run_sweep(steps=4)
+                    probs += a.check(f"zoom {round(z * 100)}% / {ex} / {t}")
+            probs += [f"zoom {round(z * 100)}%: {e}" for e in a.errors]
+        finally:
+            a.close()
+    assert not probs, "\n".join(probs)
+
+
+def test_edit_undo_redo(app):
+    app.load("si_pn_junction.band.json")
+    d0 = app.pg.evaluate("JSON.stringify(S.design)")
+    s0 = app.summary()
+    app.select_layer(0)
+    t0 = app.pg.evaluate("S.design.stack[0].thickness")
+    app.mark()
+    inp = app.pg.locator('#props input[data-f=thickness]')
+    inp.fill(str(t0 / 4))
+    inp.press("Tab")              # commits the value (change event), as a user would
+    app.wait_solved()
+    assert app.pg.evaluate("S.design.stack[0].thickness") == pytest.approx(t0 / 4)
+    s1 = app.summary()
+    assert _same_summary(s0, s1), "editing the thickness did not change the result"
+    app.mark(); app.pg.click("#btn-undo"); app.wait_solved()
+    assert app.pg.evaluate("JSON.stringify(S.design)") == d0
+    assert not _same_summary(s0, app.summary())
+    app.mark(); app.pg.click("#btn-redo"); app.wait_solved()
+    assert app.pg.evaluate("S.design.stack[0].thickness") == pytest.approx(t0 / 4)
+    assert not _same_summary(s1, app.summary())
+    # keyboard shortcuts
+    app.pg.click("#tabs button[data-tab=bands]")
+    app.mark(); app.pg.keyboard.press("Control+z"); app.wait_solved()
+    assert app.pg.evaluate("JSON.stringify(S.design)") == d0
+    app.mark(); app.pg.keyboard.press("Control+Shift+z"); app.wait_solved()
+    assert app.pg.evaluate("S.design.stack[0].thickness") == pytest.approx(t0 / 4)
+    assert not app.errors, app.errors
+
+
+def test_save_and_reopen(app, tmp_path):
+    app.load("ingan_mqw_led_cplane.band.json")
+    s0 = app.summary()
+    d0 = app.pg.evaluate("S.design")
+
+    def save():
+        app.pg.click("[data-menu=file]") if app.pg.locator("[data-menu=file]").count() else None
+        app.pg.evaluate("act('save')")
+    name, text = app.download(save)
+    assert name.endswith(".band.json")
+    saved = json.loads(text)
+    assert saved["app"] == "GAMMA-Band"
+    f = tmp_path / name
+    f.write_text(text, encoding="utf-8")
+    app.load("si_pn_junction.band.json")
+    app.mark()
+    app.pg.set_input_files("#file-input", str(f))
+    app.wait_solved()
+    d1 = app.pg.evaluate("S.design")
+    for k in ("app", "version"):
+        d1.pop(k, None); d0.pop(k, None)
+    assert d1 == d0
+    assert not _same_summary(s0, app.summary())
+    probs = app.check("reopened design")
+    assert not probs and not app.errors, probs + app.errors
+
+
+def test_exports(app):
+    """Every CSV export (menu and plot bars), plus the PNG and SVG buttons."""
+    probs = []
+    app.load("gaas_pn_junction.band.json")
+    for act in ("csv-bands", "csv-field", "csv-layers"):
+        name, text = app.download(lambda: app.pg.evaluate(f"act('{act}')"))
+        probs += _check_csv(f"menu {act} ({name})", text)
+    for pid in ("plot-bands", "plot-pot", "plot-field", "plot-rho", "plot-carriers"):
+        btn = app.pg.locator(f"#{pid}").locator("xpath=..").locator("[data-pb=csv]")
+        name, text = app.download(lambda: btn.click())
+        probs += _check_csv(f"{pid} CSV ({name})", text)
+    for k in ("png", "svg"):
+        btn = app.pg.locator("#plot-bands").locator("xpath=..").locator(f"[data-pb={k}]")
+        with app.pg.expect_download() as d:
+            btn.click()
+        if not d.value.suggested_filename.endswith("." + k):
+            probs.append(f"{k} download named {d.value.suggested_filename}")
+        if os.path.getsize(d.value.path()) < 1000:
+            probs.append(f"{k} download is nearly empty")
+    app.tab("sweep")
+    app.run_sweep(steps=6)
+    btn = app.pg.locator("#plot-sweep").locator("xpath=..").locator("[data-pb=csv]")
+    name, text = app.download(lambda: btn.click())
+    probs += _check_csv(f"sweep CSV ({name})", text)
+    app.tab("materials")
+    app.pg.select_option("#m-mat", app.pg.evaluate("Object.keys(S.mat).find(k => S.mat[k].ncomp >= 1)"))
+    app.pg.wait_for_timeout(300)
+    btn = app.pg.locator("#plot-mat").locator("xpath=..").locator("[data-pb=csv]")
+    name, text = app.download(lambda: btn.click())
+    probs += _check_csv(f"materials CSV ({name})", text)
+    assert not probs and not app.errors, "\n".join(probs + app.errors)
+
+
+def test_sweep_and_reset_on_load(app):
+    app.load("si_mos_flatband.band.json")
+    app.tab("sweep")
+    app.run_sweep(steps=11, param="VG")
+    data = app.pg.evaluate("SW.data")
+    assert data and len(data["vals"]) == 11 and len(data["rows"]) == 11
+    app.pg.select_option("#sw-out", "C")
+    app.pg.wait_for_timeout(200)
+    probs = app.check("MOS C-V sweep")
+    # loading another structure resets the sweep tab to that structure
+    app.load("ingan_mqw_led_cplane.band.json")
+    assert app.pg.evaluate("SW.data") in (None, False)
+    opts = app.pg.eval_on_selector_all("#sw-param option", "os => os.map(o => o.value)")
+    assert "VG" not in opts, "sweep parameters still show the MOS gate voltage"
+    assert not probs and not app.errors, probs + app.errors
+
+
+def test_surface_states_toggle(app):
+    app.load("algan_gan_hemt_surface_donors.band.json")
+    assert app.pg.is_visible("#g-ss-on") and app.pg.is_checked("#g-ss-on")
+    s_on = app.summary()
+    assert "surface_states_sigma" in s_on
+    app.mark(); app.pg.uncheck("#g-ss-on"); app.wait_solved()
+    s_off = app.summary()
+    assert "surface_states_sigma" not in s_off
+    assert _same_summary(s_on, s_off), "turning surface states off changed nothing"
+    for model in ("acceptor", "dit", "donor"):
+        app.mark(); app.pg.check("#g-ss-on") if not app.pg.is_checked("#g-ss-on") else None
+        app.pg.select_option("#g-ss-model", model); app.wait_solved()
+        probs = app.check(f"surface states {model}")
+        assert not probs, probs
+    assert not _same_summary(s_on, app.summary(), rel=1e-4)
+    assert not app.errors, app.errors
+
+
+def test_depletion_overlay(app):
+    app.load("si_pn_junction.band.json")
+    assert app.pg.is_visible("#o-dep-l")
+    app.pg.check("#o-dep")
+    app.pg.wait_for_timeout(600)
+    n = app.pg.evaluate("""['plot-bands','plot-pot','plot-field','plot-rho','plot-carriers']
+        .map(i => document.getElementById(i).data.filter(t => t.line && t.line.dash === 'dash').length)""")
+    assert all(k > 0 for k in n), f"dashed depletion traces per plot: {n}"
+    assert app.pg.is_visible("#dep-note")
+    probs = app.check("depletion overlay on")
+    app.load("algan_gan_hemt.band.json")
+    assert not app.pg.is_visible("#o-dep-l"), "depletion toggle shown for a HEMT"
+    assert not app.pg.is_visible("#dep-note")
+    app.load("gaas_schottky.band.json")
+    assert app.pg.is_visible("#o-dep-l")
+    app.pg.uncheck("#o-dep")
+    assert not probs and not app.errors, probs + app.errors
+
+
+def test_sige_strain_toggle(app):
+    app.load("si_sige_pmos_channel.band.json")
+    assert app.pg.is_visible("#g-ivstrain") and app.pg.is_checked("#g-ivstrain")
+    s_on = app.summary()
+    app.mark(); app.pg.uncheck("#g-ivstrain"); app.wait_solved()
+    assert _same_summary(s_on, app.summary(), rel=1e-4), "Si/Ge strain toggle changed nothing"
+    app.mark(); app.pg.check("#g-ivstrain"); app.wait_solved()
+    assert not _same_summary(s_on, app.summary())
+    app.load("algan_gan_hemt.band.json")
+    assert not app.pg.is_visible("#g-ivstrain"), "Si/Ge strain toggle shown for a nitride design"
+    assert app.pg.is_visible("#g-bstrain")
+    assert not app.errors, app.errors
+
+
+def test_plot_options(app):
+    probs = []
+    app.load("ingan_mqw_led_cplane.band.json")
+    for sel in ("#o-valleys", "#o-vac", "#o-shade"):
+        app.pg.click(sel); app.pg.wait_for_timeout(500)
+        probs += app.check(f"toggle {sel}")
+        app.pg.click(sel); app.pg.wait_for_timeout(300)
+    for opt in ("pot", "field", "rho", "carriers"):
+        app.pg.uncheck(f"#o-{opt}"); app.pg.wait_for_timeout(400)
+        probs += app.check(f"hide {opt}")
+        app.pg.check(f"#o-{opt}"); app.pg.wait_for_timeout(400)
+    app.pg.select_option("#o-units", "um"); app.pg.wait_for_timeout(500)
+    probs += app.check("x axis in um")
+    app.pg.select_option("#o-units", "nm")
+    app.pg.fill("#o-xmin", "100"); app.pg.fill("#o-xmax", "200"); app.pg.press("#o-xmax", "Enter")
+    app.pg.wait_for_timeout(500)
+    probs += app.check("x zoom 100-200 nm")
+    # zoom buttons and double-click reset on a plot bar
+    bar = app.pg.locator("#plot-bands").locator("xpath=..")
+    for k in ("in", "out", "reset"):
+        bar.locator(f"[data-pb={k}]").click(); app.pg.wait_for_timeout(250)
+    probs += app.check("plot bar zoom")
+    app.load("si_mos_inversion.band.json")
+    app.pg.check("#o-valleys"); app.pg.wait_for_timeout(500)
+    probs += app.check("MOS all valleys")
+    assert not probs and not app.errors, "\n".join(probs + app.errors)
+
+
+def test_stack_editing(app):
+    probs = []
+    app.load("ingan_mqw_led_cplane.band.json")
+    for view in ("list", "diagram"):
+        app.pg.click(f"#view-seg button[data-view={view}]"); app.pg.wait_for_timeout(300)
+        probs += app.check(f"stack view {view}")
+    app.pg.click("#view-seg button[data-view=list]")
+    app.select_layer(0)
+    n0 = app.pg.evaluate("S.design.stack.length")
+    for a in ("add-layer", "dup", "down", "up", "add-group", "del"):
+        app.mark(); app.pg.click(f".stack-tools [data-act={a}]"); app.wait_solved()
+        probs += app.check(f"stack {a}")
+    app.select_layer(0)
+    app.mark(); app.pg.click(".stack-tools [data-act=del]"); app.wait_solved()
+    assert app.pg.evaluate("S.design.stack.length") == n0 + 1   # +layer +dup +group -del -del
+    # change a layer's material and doping through the property editor
+    app.select_layer(1)
+    app.mark(); app.pg.select_option('#props select[data-f=doping_type]', "n"); app.wait_solved()
+    probs += app.check("doping type changed")
+    # new empty design
+    app.mark(); app.pg.evaluate("act('new')"); app.pg.wait_for_timeout(800)
+    probs += app.check("new design", allow_empty=("plot-bands", "plot-pot", "plot-field", "plot-rho", "plot-carriers"))
+    assert not probs and not app.errors, "\n".join(probs + app.errors)
+
+
+def test_every_material(app):
+    """Materials tab: every material, every plot kind."""
+    probs = []
+    app.tab("materials")
+    mats = app.pg.eval_on_selector_all("#m-mat option", "os => os.map(o => o.value)")
+    assert len(mats) > 20
+    shows = app.pg.eval_on_selector_all("#m-show option", "os => os.map(o => o.value)")
+    for m in mats:
+        app.pg.select_option("#m-mat", m)
+        for s in shows:
+            if not app.pg.is_visible("#m-show"):
+                break
+            app.pg.select_option("#m-show", s)
+            app.pg.wait_for_timeout(80)
+            probs += app.check(f"material {m} / {s}")
+    assert not probs and not app.errors, "\n".join(probs + app.errors)
+
+
+def test_checker_catches_problems(app):
+    """The checks above must fail on a broken page: make one on purpose."""
+    app.load("si_pn_junction.band.json")
+    assert app.check("clean") == []
+    # huge tick labels on the band plot: they overlap each other and the axis title
+    app.pg.evaluate("Plotly.relayout('plot-bands', {'yaxis.tickfont.size': 60, 'yaxis.automargin': false, 'margin.l': 20})")
+    app.pg.wait_for_timeout(300)
+    probs = app.check("broken")
+    assert any("overlaps" in p or "spills" in p for p in probs), probs
+    assert any("not aligned" in p or "different x" in p for p in probs), probs
+    app.pg.evaluate("document.querySelector('#kpis').insertAdjacentHTML('beforeend', '<div>NaN</div>')")
+    assert any("NaN" in p for p in app.check("NaN shown")), "NaN in the page was not caught"

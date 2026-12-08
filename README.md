@@ -80,6 +80,30 @@ The tests compare against analytic results: built-in voltage and depletion field
 2DEG density from the sheet-charge electrostatics, the semipolar sign change of the InGaN/GaN polarization, Miller-index
 angles, room-temperature band gaps and lattice matching; and they check that every example converges.
 
+### Browser UI test
+
+`tests/browser/test_ui.py` drives the real page in headless Chromium and checks that the interface does not break:
+
+- every example on every tab (Band Diagram, Sweep with every output, Layers, Materials, Help): no JavaScript errors,
+  every plot drawn, no overlapping or clipped plot text (tick labels, axis titles, legends), the stacked depth plots
+  aligned, no NaN or "undefined" shown, nothing scrolling sideways;
+- workflows: edit then undo and redo (buttons and keyboard), save then reopen, every CSV export plus PNG/SVG, a C–V
+  sweep and the reset of the Sweep tab when another structure loads, the surface-state, depletion-overlay and Si/Ge
+  strain toggles, the plot options, stack editing, and every material on the Materials tab;
+- browser zoom from 80 % to 150 % on every tab, with the stack panel and the tab panel never overlapping;
+- a self-check that the overlap and NaN detectors really fire on a deliberately broken page.
+
+```bash
+pip install pytest playwright
+python -m playwright install chromium
+pytest tests/browser -q          # about 5 minutes; skipped if Playwright is missing
+```
+
+It needs no internet: a small local server (`tests/browser/server.py`) runs the same Python engine and a stand-in
+for Pyodide sends the page's calls to it. `GAMMA_REAL_PYODIDE=1` loads the real Pyodide from the CDN instead.
+`python tests/browser/server.py 8765` also serves the app locally for trying changes by hand.
+Run it after any change to the web pages; `pytest tests --ignore=tests/browser` runs only the physics tests.
+
 ## License
 
 MIT
