@@ -143,12 +143,27 @@ function setDesign(d, hist = true) {
   if (!d.stack) S.design.stack = b.stack;
   S.sel = S.design.stack.length ? [0] : null;
   afterLoad();
+  resetTabs();
+}
+/** A new structure was loaded (template, file, New): reset the Sweep and Materials tabs to match it. */
+function resetTabs() {
+  if (typeof swReset === "function") swReset();
+  const semi = flatLayers().filter((l) => S.mat[l.material] && S.mat[l.material].crystal !== "amorph");
+  const L = semi.find((l) => S.mat[l.material].ncomp >= 1) || semi[0]          // an alloy layer if there is one
+    || { material: S.design.substrate.material, x: S.design.substrate.x, y: S.design.substrate.y };
+  if (S.mat[L.material]) {
+    $("#m-mat").value = L.material;
+    $("#m-x").value = +L.x || (S.mat[L.material].ncomp >= 1 ? 0.3 : 0);
+    $("#m-y").value = +L.y || 0;
+  }
+  if ($("#tab-materials").classList.contains("active")) plotMaterial();
 }
 function afterLoad() {
   updUndo(); syncToolbar(); renderStack(); renderProps(); changed(false);
 }
 function changed(hist = true) {
   if (hist) pushHistory();
+  if ($("#tab-sweep") && $("#tab-sweep").classList.contains("active") && typeof swFillParams === "function") swFillParams();
   try { localStorage.setItem("band-design", JSON.stringify(S.design)); } catch (e) { /* ignore */ }
   renderFoot(); syncWz();
   if ($("#g-auto").checked) { clearTimeout(S.timer); S.timer = setTimeout(solveNow, 120); }

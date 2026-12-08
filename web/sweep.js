@@ -2,7 +2,7 @@
    Each point is a full equilibrium solve (warm-started from the previous point when the mesh is unchanged). */
 "use strict";
 
-const SW = { running: false, stop: false, data: null };
+const SW = { running: false, stop: false, data: null, gen: 0 };
 
 function swLayers(items = S.design.stack, path = [], pre = "") {
   const out = [];
@@ -114,6 +114,7 @@ async function swRun() {
   if (/\.(x|y)$/.test(p.id) && vals.some((v) => v < 0 || v > 1)) return toast("Compositions run from 0 to 1.", true);
   if (p.id === "T" && vals.some((v) => v <= 0)) return toast("Temperature must be positive.", true);
   SW.running = true; SW.stop = false;
+  const gen = ++SW.gen;
   $("#sw-run").textContent = "■ Stop"; $("#sw-run").classList.add("stop");
   const rows = [], base = JSON.stringify(S.design), t0 = performance.now();
   for (let i = 0; i < vals.length && !SW.stop; i++) {
@@ -122,8 +123,10 @@ async function swRun() {
     const D = JSON.parse(base); p.set(D, vals[i]);
     try { rows.push(call("sweep_point", JSON.stringify(D), i > 0)); }
     catch (e) { rows.push(null); console.warn(`sweep point ${vals[i]}:`, e.message); }
+    if (gen !== SW.gen) break;                      // a new structure was loaded meanwhile
     if (i % 5 === 4 || i === vals.length - 1) { SW.data = { p: { id: p.id, label: p.label, unit: p.unit, cur: p.cur, log: $("#sw-log").checked }, vals: vals.slice(0, rows.length), rows: rows.slice() }; swPlot(); }
   }
+  if (gen !== SW.gen) { SW.running = false; $("#sw-run").textContent = "▶ Run sweep"; $("#sw-run").classList.remove("stop"); return; }
   const done = rows.length, bad = rows.filter((r) => !r || !r.summary.converged).length;
   $("#sw-status").textContent = `${done} points in ${((performance.now() - t0) / 1000).toFixed(1)} s` + (SW.stop ? " (stopped)" : "") + (bad ? ` · ${bad} not converged (×)` : "");
   SW.running = false; $("#sw-run").textContent = "▶ Run sweep"; $("#sw-run").classList.remove("stop");
@@ -184,6 +187,19 @@ function csvSweep() {
   const lines = [csvRow([`${swTxt(SW.data.p.label)} (${SW.data.p.unit})`, ...O.map((o) => `${swTxt(o[1])} (${o[2]})`), "converged"])];
   SW.data.vals.forEach((v, i) => lines.push(csvRow([v, ...cols.map((c) => c[i]), SW.data.rows[i] ? (SW.data.rows[i].summary.converged ? 1 : 0) : 0])));
   download(lines.join("\n"), slug() + "_sweep.csv");
+}
+
+/** Forget the previous structure's sweep: stop a running one, clear the result, re-list the parameters with fresh ranges. */
+function swReset() {
+  if (SW.running) SW.stop = true;
+  SW.data = null; SW.gen++;
+  const el = $("#plot-sweep");
+  if (el && el.data) Plotly.purge(el);
+  if (el) el._swBound = false;
+  $("#sw-out").innerHTML = ""; $("#sw-status").textContent = "";
+  $("#sw-param").innerHTML = "";
+  swFillParams();
+  swDefaults();
 }
 
 function initSweepTab() {
