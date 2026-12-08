@@ -1,0 +1,104 @@
+{
+ "name": "InAs/GaSb type-II superlattice pin (broken gap; minibands need step 2)",
+ "temperature": 300,
+ "substrate": {
+  "material": "GaSb",
+  "x": 0.0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 0,
+  "preset": "c"
+ },
+ "polarization": {
+  "scale": 1.0,
+  "spontaneous": true,
+  "piezo": true
+ },
+ "top_contact": {
+  "type": "ohmic",
+  "barrier": 1.0
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "p-GaSb contact",
+   "material": "GaSb",
+   "x": 0.0,
+   "y": 0.0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 200,
+   "doping_type": "p",
+   "doping": 1e+18,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "group",
+   "name": "SL period",
+   "repeats": 20,
+   "children": [
+    {
+     "kind": "layer",
+     "name": "InAs",
+     "material": "InAs",
+     "x": 0.0,
+     "y": 0.0,
+     "x_end": null,
+     "y_end": null,
+     "thickness": 2.4,
+     "doping_type": "none",
+     "doping": 0,
+     "Ea": null,
+     "relaxed": false
+    },
+    {
+     "kind": "layer",
+     "name": "GaSb",
+     "material": "GaSb",
+     "x": 0.0,
+     "y": 0.0,
+     "x_end": null,
+     "y_end": null,
+     "thickness": 2.1,
+     "doping_type": "none",
+     "doping": 0,
+     "Ea": null,
+     "relaxed": false
+    }
+   ]
+  },
+  {
+   "kind": "layer",
+   "name": "n-InAsSb contact",
+   "material": "InAsSb",
+   "x": 0.09,
+   "y": 0.0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 200,
+   "doping_type": "n",
+   "doping": 1e+18,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "n-GaSb buffer",
+   "material": "GaSb",
+   "x": 0.0,
+   "y": 0.0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 300,
+   "doping_type": "n",
+   "doping": 1e+17,
+   "Ea": null,
+   "relaxed": false
+  }
+ ]
+}

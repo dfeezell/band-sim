@@ -8,7 +8,7 @@
 <meta name="description" content="Browser-based 1D semiconductor band diagram simulator: heterostructures, pn junctions, quantum wells, III-nitride polarization at any orientation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="web/app.css?v=0.2.21">
+<link rel="stylesheet" href="web/app.css?v=0.2.22">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 </head>
@@ -112,6 +112,8 @@
       <div class="plot-opts">
         <label><input type="checkbox" id="o-carriers" checked> Carriers</label>
         <label><input type="checkbox" id="o-field" checked> Electric field</label>
+        <label><input type="checkbox" id="o-pot" checked> Potential</label>
+        <label><input type="checkbox" id="o-rho" title="Net space charge q(p − n + N_D⁺ − N_A⁻), graded-layer polarization charge, and the polarization sheet charges at interfaces"> Space charge</label>
         <label><input type="checkbox" id="o-valleys" title="Show every conduction valley (Γ, X, L) and both hole bands (hh, lh)"> All valleys and hole bands</label>
         <label><input type="checkbox" id="o-vac" title="Vacuum level (electron affinity above E_c)"> Vacuum level</label>
         <label><input type="checkbox" id="o-shade" checked> Shade layers</label>
@@ -126,6 +128,8 @@
         <div class="card"><div class="card-head"><h4>Band diagram</h4></div><div id="plot-bands" class="plot"></div></div>
         <div class="card" id="card-carriers"><div class="card-head"><h4>Carrier and ionized dopant densities</h4></div><div id="plot-carriers" class="plot"></div></div>
         <div class="card" id="card-field"><div class="card-head"><h4>Electric field</h4></div><div id="plot-field" class="plot"></div></div>
+        <div class="card" id="card-pot"><div class="card-head"><h4>Electrostatic potential</h4></div><div id="plot-pot" class="plot"></div></div>
+        <div class="card hidden" id="card-rho"><div class="card-head"><h4>Space charge</h4></div><div id="plot-rho" class="plot"></div></div>
       </div>
       <p class="note">Energies are relative to the Fermi level (E<sub>F</sub> = 0, thermal equilibrium). Depth is measured from the top surface; growth runs from right to left.</p>
     </div>
@@ -152,9 +156,9 @@
 <div class="loading" id="loading"><div class="spinner"></div><div id="loading-msg">Loading the Python engine (about 10 s the first time)…</div></div>
 <div class="toast" id="toast"></div>
 
-<script src="web/about.js?v=0.2.21"></script>
-<script src="web/stackviz.js?v=0.2.21"></script>
-<script src="web/editor.js?v=0.2.21"></script>
-<script src="web/app.js?v=0.2.21"></script>
+<script src="web/about.js?v=0.2.22"></script>
+<script src="web/stackviz.js?v=0.2.22"></script>
+<script src="web/editor.js?v=0.2.22"></script>
+<script src="web/app.js?v=0.2.22"></script>
 </body>
 </html>

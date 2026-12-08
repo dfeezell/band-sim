@@ -1,0 +1,97 @@
+{
+ "name": "InAsSb/AlAsSb nBn mid-wave IR detector (on GaSb)",
+ "temperature": 300,
+ "substrate": {
+  "material": "GaSb",
+  "x": 0.0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 0,
+  "preset": "c"
+ },
+ "polarization": {
+  "scale": 1.0,
+  "spontaneous": true,
+  "piezo": true
+ },
+ "top_contact": {
+  "type": "ohmic",
+  "barrier": 1.0
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "n-InAsSb contact",
+   "material": "InAsSb",
+   "x": 0.09,
+   "y": 0.0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 200,
+   "doping_type": "n",
+   "doping": 2e+16,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "AlAsSb barrier",
+   "material": "AlAsSb",
+   "x": 0.92,
+   "y": 0.0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 100,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "n-InAsSb absorber",
+   "material": "InAsSb",
+   "x": 0.09,
+   "y": 0.0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 3000,
+   "doping_type": "n",
+   "doping": 1e+16,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "n+ InAsSb bottom contact",
+   "material": "InAsSb",
+   "x": 0.09,
+   "y": 0.0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 500,
+   "doping_type": "n",
+   "doping": 2e+18,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "GaSb buffer",
+   "material": "GaSb",
+   "x": 0.0,
+   "y": 0.0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 500,
+   "doping_type": "n",
+   "doping": 1e+17,
+   "Ea": null,
+   "relaxed": false
+  }
+ ]
+}

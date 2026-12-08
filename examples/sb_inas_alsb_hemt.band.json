@@ -1,0 +1,111 @@
+{
+ "name": "InAs/AlSb HEMT with Te delta doping (on GaSb buffer)",
+ "temperature": 300,
+ "substrate": {
+  "material": "GaSb",
+  "x": 0.0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 0,
+  "preset": "c"
+ },
+ "polarization": {
+  "scale": 1.0,
+  "spontaneous": true,
+  "piezo": true
+ },
+ "top_contact": {
+  "type": "schottky",
+  "barrier": 0.6
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "AlSb barrier",
+   "material": "AlSb",
+   "x": 0.0,
+   "y": 0.0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 12,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "Te delta-doped AlSb",
+   "material": "AlSb",
+   "x": 0.0,
+   "y": 0.0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 1,
+   "doping_type": "n",
+   "doping": 2e+19,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "AlSb spacer",
+   "material": "AlSb",
+   "x": 0.0,
+   "y": 0.0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 5,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "InAs channel",
+   "material": "InAs",
+   "x": 0.0,
+   "y": 0.0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 15,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "AlSb buffer",
+   "material": "AlSb",
+   "x": 0.0,
+   "y": 0.0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 300,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "GaSb buffer",
+   "material": "GaSb",
+   "x": 0.0,
+   "y": 0.0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 500,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": true
+  }
+ ]
+}

@@ -14,7 +14,7 @@ from .structure import build, with_defaults
 from .materials import VACUUM_VM
 from .poisson import solve
 
-VERSION = "0.2.21"
+VERSION = "0.2.22"
 
 
 def _clean(v):
@@ -93,6 +93,21 @@ def _face_phi(st, r):
     return f
 
 
+def _bulk_pol(st, r):
+    """Polarization charge inside layers (graded composition) as a volume density / q (m^-3).
+
+    Sheet charges on faces between cells of the same layer are spread over the two neighbouring half cells,
+    as in the solver; faces at layer boundaries are left out (they are reported as interface sheet charges).
+    """
+    s = np.array(r["sig_int"], dtype=float)
+    same = st["layer"][1:] == st["layer"][:-1]
+    s = np.where(same, s, 0.0)
+    cell = np.zeros(len(st["x"]))
+    cell[:-1] += 0.5 * s
+    cell[1:] += 0.5 * s
+    return cell / (st["h"] * 1e-9) / Q
+
+
 def equilibrium(design):
     """Solve the design at thermal equilibrium; return plot arrays and tables (plain Python)."""
     st = build(design)
@@ -128,6 +143,7 @@ def equilibrium(design):
         Ndp=r["Ndp"][idx] * to_cm3, Nam=r["Nam"][idx] * to_cm3,
         Nd=st["Nd"][idx] * to_cm3, Na=st["Na"][idx] * to_cm3,
         phi=P,
+        rho_pol=_bulk_pol(st, r)[idx] * to_cm3,
     )
     # electric field and displacement on faces (kV/cm); boundary faces use the boundary condition
     E_face = np.empty(len(xf))

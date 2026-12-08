@@ -23,6 +23,10 @@ const EXAMPLES = [
   { sec: "III-nitrides", file: "ingan_mqw_led_nonpolar.band.json", label: "InGaN/GaN MQW LED, nonpolar m-plane" },
   { sec: "III-nitrides", file: "graded_algan_pol_doping.band.json", label: "Graded AlGaN: polarization doping" },
   { sec: "III-nitrides", file: "gan_tunnel_junction.band.json", label: "GaN/InGaN tunnel junction (p++/n++)" },
+  { sec: "Antimonides", file: "sb_nbn_inassb_detector.band.json", label: "InAsSb/AlAsSb nBn mid-wave IR detector" },
+  { sec: "Antimonides", file: "sb_ingaassb_qw_emitter.band.json", label: "InGaAsSb/AlGaAsSb QW emitter (~2 µm)" },
+  { sec: "Antimonides", file: "sb_inas_alsb_hemt.band.json", label: "InAs/AlSb HEMT (Te delta doping)" },
+  { sec: "Antimonides", file: "sb_inas_gasb_t2sl.band.json", label: "InAs/GaSb type-II superlattice pin (broken gap)" },
 ];
 const CA_GAN = 5.185 / 3.189;
 const ORIENTS = [
@@ -89,7 +93,7 @@ async function boot() {
     S.cat.forEach((m) => (S.mat[m.key] = m));
     S.metals = call("metals").metals;
     initToolbar(); initStackViews(); initLayerEditor(); initMaterialsTab();
-    addPlotBar($("#plot-bands"), csvBands); addPlotBar($("#plot-carriers"), csvBands); addPlotBar($("#plot-field"), csvField); addPlotBar($("#plot-mat"), csvMat);
+    addPlotBar($("#plot-bands"), csvBands); addPlotBar($("#plot-carriers"), csvBands); addPlotBar($("#plot-field"), csvField); addPlotBar($("#plot-pot"), csvField); addPlotBar($("#plot-rho"), csvField); addPlotBar($("#plot-mat"), csvMat);
     $("#about").innerHTML = window.ABOUT_HTML || "";
     let restored = false;
     try { const saved = localStorage.getItem("band-design"); if (saved) { setDesign(JSON.parse(saved), false); restored = true; } } catch (e) { /* ignore */ }
@@ -204,7 +208,7 @@ function initToolbar() {
     if (b.dataset.tab === "bands") resizePlots();
     if (b.dataset.tab === "materials") plotMaterial();
   }));
-  ["#o-carriers", "#o-field", "#o-valleys", "#o-vac", "#o-shade", "#o-units"].forEach((id) => $(id).addEventListener("change", plotBands));
+  ["#o-carriers", "#o-field", "#o-pot", "#o-rho", "#o-valleys", "#o-vac", "#o-shade", "#o-units"].forEach((id) => $(id).addEventListener("change", plotBands));
   ["#o-xmin", "#o-xmax"].forEach((id) => $(id).addEventListener("change", () => {
     const sc = $("#o-units").value === "um" ? 1000 : 1, a = $("#o-xmin").value, b = $("#o-xmax").value;
     S.design.view = { xmin: a === "" ? null : +a * sc, xmax: b === "" ? null : +b * sc };
@@ -590,9 +594,44 @@ function plotBands() {
     shadeShapes(fl, sc);
     react("plot-field", ft, fl);
   }
+  const showP = $("#o-pot").checked, showR = $("#o-rho").checked;
+  $("#card-pot").classList.toggle("hidden", !showP);
+  $("#card-rho").classList.toggle("hidden", !showR);
+  if (showP) {
+    const pt = [{ x: xs, y: B.phi, name: "φ", line: { color: "#6741d9", width: 1.8 }, hovertemplate: "%{y:.3f} V" }];
+    const pl = baseLayout("Potential φ (V); E<sub>c</sub> = E<sub>c,0</sub> − qφ", um);
+    pl.showlegend = false;
+    if (lay.xaxis.range) pl.xaxis.range = lay.xaxis.range;
+    shadeShapes(pl, sc);
+    react("plot-pot", pt, pl);
+  }
+  if (showR) {
+    const rho = B.x.map((_, i) => (B.p[i] || 0) - (B.n[i] || 0) + (B.Ndp[i] || 0) - (B.Nam[i] || 0));
+    const rt = [{ x: xs, y: rho, name: "free + dopants", line: { color: "#0b7285", width: 1.8 }, hovertemplate: "%{y:.3e} q/cm³" }];
+    if (B.rho_pol && B.rho_pol.some((v) => v)) rt.push({ x: xs, y: B.rho_pol, name: "polarization (graded)", line: { color: "#e8590c", width: 1.4, dash: "dot" }, hovertemplate: "%{y:.3e} q/cm³" });
+    const sx = [], sy = [], st = [];
+    S.res.interfaces.forEach((f) => { if (Math.abs(f.sigma_cm2) > 1e9) { sx.push(f.x * sc, f.x * sc, null); sy.push(0, f.sigma_cm2, null); st.push("", `${f.above} / ${f.below}: ${f.sigma_cm2.toExponential(2)} q/cm²`, ""); } });
+    const ss = S.res.surface_sigma || {};
+    if (Math.abs(ss.top || 0) > 1e9) { sx.push(0, 0, null); sy.push(0, ss.top, null); st.push("", `surface: ${ss.top.toExponential(2)} q/cm²`, ""); }
+    if (sx.length) rt.push({ x: sx, y: sy, yaxis: "y2", name: "polarization sheets, σ/q (cm⁻², right)", mode: "lines+markers", text: st, hovertemplate: "%{text}<extra></extra>",
+      line: { color: "#c92a2a", width: 2.5 }, marker: { size: 7, symbol: "diamond", color: "#c92a2a" } });
+    const rl = baseLayout("ρ/q (cm⁻³)", um);
+    rl.yaxis.zeroline = true; rl.yaxis.zerolinecolor = "#ced4da"; rl.yaxis.exponentformat = "power";
+    // symmetric ranges so that zero lines up on both axes
+    let rmax = 0; rt.forEach((t) => { if (t.yaxis !== "y2") t.y.forEach((v) => { if (v !== null && Math.abs(v) > rmax) rmax = Math.abs(v); }); });
+    rmax = rmax * 1.1 || 1;
+    rl.yaxis.range = [-rmax, rmax];
+    if (sx.length) rl.yaxis2 = { overlaying: "y", side: "right", ticklabelposition: "inside", tickfont: { size: 10, color: "#c92a2a" }, zeroline: false, showgrid: false, exponentformat: "power",
+      range: (() => { const m = 1.1 * Math.max(...sy.filter((v) => v !== null).map(Math.abs)); return [-m, m]; })() };
+    { const fb = document.getElementById("plot-bands")._fullLayout; rl.xaxis.range = lay.xaxis.range ? lay.xaxis.range.slice() : (fb ? fb.xaxis.range.slice() : [xs[0], xs[xs.length - 1]]); }   // markers on y2 would otherwise pad the autorange
+    rl.xaxis.ticklabeloverflow = "allow";
+    rl.legend = { ...(rl.legend || {}), x: 0.01, xanchor: "left", y: 0.99, yanchor: "top", bgcolor: "rgba(255,255,255,0.8)" };
+    shadeShapes(rl, sc);
+    react("plot-rho", rt, rl);
+  }
 }
 /* zoom or pan on one depth plot moves the others with it */
-const SYNC_IDS = ["plot-bands", "plot-carriers", "plot-field"];
+const SYNC_IDS = ["plot-bands", "plot-carriers", "plot-field", "plot-pot", "plot-rho"];
 function bindSync(el) {
   if (el._syncBound || !SYNC_IDS.includes(el.id)) return;
   el._syncBound = true;
@@ -691,7 +730,7 @@ function plotMaterial() {
 }
 
 /* ------------------------------------------------------------------ CSV */
-function resizePlots() { ["plot-bands", "plot-carriers", "plot-field", "plot-mat"].forEach((id) => { const e = document.getElementById(id); if (e && e.data && e.offsetParent) Plotly.Plots.resize(e); }); }
+function resizePlots() { ["plot-bands", "plot-carriers", "plot-field", "plot-pot", "plot-rho", "plot-mat"].forEach((id) => { const e = document.getElementById(id); if (e && e.data && e.offsetParent) Plotly.Plots.resize(e); }); }
 function csvMat() {
   const el = $("#plot-mat"); if (!el.data) return;
   const lines = [csvRow(["x", ...el.data.map((t) => t.name.replace(/<[^>]+>/g, ""))])];
@@ -711,7 +750,12 @@ function csvField() {
   if (!S.res) return toast("Solve first.", true);
   const F = S.res.field; const lines = [csvRow(["x_nm", "field_kV_per_cm"])];
   F.x.forEach((x, i) => lines.push(csvRow([x, F.E[i]])));
-  download(lines.join("\n"), slug() + "_field.csv");
+  const B = S.res.bands;
+  lines.push("", csvRow(["x_nm", "potential_V", "rho_over_q_cm-3", "rho_pol_graded_over_q_cm-3"]));
+  B.x.forEach((x, i) => lines.push(csvRow([x, B.phi[i], (B.p[i] || 0) - (B.n[i] || 0) + (B.Ndp[i] || 0) - (B.Nam[i] || 0), B.rho_pol ? B.rho_pol[i] : 0])));
+  lines.push("", csvRow(["interface_x_nm", "above", "below", "sigma_q_per_cm2"]));
+  S.res.interfaces.forEach((f) => lines.push(csvRow([f.x, f.above, f.below, f.sigma_cm2])));
+  download(lines.join("\n"), slug() + "_field_potential_charge.csv");
 }
 function csvLayers() {
   if (!S.res) return toast("Solve first.", true);
