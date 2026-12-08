@@ -14,7 +14,7 @@ DEFAULTS = dict(
     name="Untitled", temperature=300.0,
     substrate=dict(material="GaN", x=0.0, y=0.0),
     orientation=dict(theta=0.0),
-    polarization=dict(scale=1.0, spontaneous=True, piezo=True, band_strain=True),
+    polarization=dict(scale=1.0, spontaneous=True, piezo=True, band_strain=True, offsets="70:30"),
     top_contact=dict(type="ohmic", barrier=1.0, charge=0.0, workfunction=4.08, voltage=0.0, metal="Al"),
     bottom_contact=dict(type="ohmic"),
     mesh=dict(factor=1.0),
@@ -69,7 +69,7 @@ def _cell_sizes(t, fine, coarse, ratio=1.2):
     return sizes * (t / sizes.sum())
 
 
-def layer_material(lay, f, T):
+def layer_material(lay, f, T, offsets="70:30"):
     """Alloy parameters at fractional position f (0 top, 1 bottom) inside a layer, with grading."""
     x0 = float(lay.get("x") or 0.0)
     y0 = float(lay.get("y") or 0.0)
@@ -77,7 +77,7 @@ def layer_material(lay, f, T):
     y1 = lay.get("y_end")
     x = x0 if x1 in (None, "") else x0 + (float(x1) - x0) * f
     y = y0 if y1 in (None, "") else y0 + (float(y1) - y0) * f
-    return M.alloy(lay["material"], x, y, T)
+    return M.alloy(lay["material"], x, y, T, offsets)
 
 
 def build(design):
@@ -98,6 +98,7 @@ def build(design):
     use_sp = bool(pol.get("spontaneous", True))
     use_pz = bool(pol.get("piezo", True))
     band_strain = bool(pol.get("band_strain", True))
+    offsets = "vm2003" if pol.get("offsets") == "vm2003" else "70:30"
     mf = float(d["mesh"].get("factor", 1.0)) or 1.0
 
     cells = []          # (x_center, h, layer_index, material dict, strained info)
@@ -119,11 +120,11 @@ def build(design):
             key = (lay["material"], lay.get("x"), lay.get("y"), lay.get("x_end"), lay.get("y_end"),
                    round(f, 4) if graded else 0, bool(lay.get("relaxed")))
             if key not in cache:
-                cache[key] = _strained(layer_material(lay, f, T), smat, theta, bool(lay.get("relaxed")),
+                cache[key] = _strained(layer_material(lay, f, T, offsets), smat, theta, bool(lay.get("relaxed")),
                                        pscale, use_sp, use_pz, band_strain)
             cells.append((xc, h, li, cache[key]))
             xpos += h
-        mid = _strained(layer_material(lay, 0.5, T), smat, theta, bool(lay.get("relaxed")), pscale, use_sp, use_pz, band_strain)
+        mid = _strained(layer_material(lay, 0.5, T, offsets), smat, theta, bool(lay.get("relaxed")), pscale, use_sp, use_pz, band_strain)
         info.append(dict(label=lay["_label"], name=lay.get("name", ""), material=lay["material"],
                          x=lay.get("x"), y=lay.get("y"), x_end=lay.get("x_end"), y_end=lay.get("y_end"),
                          start=start, end=xpos, thickness=t,

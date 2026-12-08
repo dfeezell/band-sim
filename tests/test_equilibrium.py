@@ -284,3 +284,15 @@ def test_band_strain_toggle():
     d["polarization"]["band_strain"] = True
     on = solve(d)["layers"][0]["Eg"]
     assert on < off - 0.05          # tensile AlGaN barrier: smaller gap with strain shifts
+
+
+def test_nitride_offset_models():
+    # 70:30 rule vs VM2003 absolute valence-band energies (GaN -2.64, AlN -3.44, InN -2.34 eV)
+    gan = M.alloy("GaN")
+    aln = M.alloy("AlN", nitride_offsets="vm2003"); inn = M.alloy("InN", nitride_offsets="vm2003")
+    assert gan["Ev"] - aln["Ev"] == pytest.approx(0.80, abs=1e-9)
+    assert inn["Ev"] - gan["Ev"] == pytest.approx(0.30, abs=1e-9)
+    ingan = M.alloy("InGaN", 0.2, nitride_offsets="vm2003")
+    assert ingan["Ev"] - gan["Ev"] == pytest.approx(0.06, abs=1e-9)
+    r = M.alloy("InGaN", 0.2)
+    assert (gan["Eg"] - r["Eg"]) * 0.3 == pytest.approx(r["Ev"] - gan["Ev"], abs=1e-9)

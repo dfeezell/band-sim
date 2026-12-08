@@ -11,7 +11,8 @@ Sources
   lattice, elastic, piezoelectric and spontaneous-polarization constants from the set used by
   A. E. Romanov, T. J. Baker, S. Nakamura and J. S. Speck, J. Appl. Phys. 100, 023522 (2006),
   which takes Psp from F. Bernardini, V. Fiorentini and D. Vanderbilt, PRB 56, R10024 (1997).
-  Nitride heterojunction offsets use the common rule dEc : dEv = 70 : 30 (NITRIDE_CB_FRACTION).
+  Nitride heterojunction offsets use the common rule dEc : dEv = 70 : 30 (NITRIDE_CB_FRACTION), or
+  optionally the VM2003 absolute valence-band energies (Table II), linear in composition.
   Strain shifts of the nitride band edges: VM2003 interband deformation potentials a1 = acz - D1,
   a2 = act - D2, valence-band D1..D6, crystal-field and spin-orbit splittings (GaN and InN values
   all from VM2003 Table I (checked against the paper; AlN D1..D6 there are Shimada et al.'s). The valence-band edges come
@@ -24,6 +25,9 @@ Every alloy result is a plain dict so the web page can show it in the Layer tabl
 import numpy as np
 
 NITRIDE_CB_FRACTION = 0.70
+# Alternative: VM2003 Table II absolute valence-band maxima (GaN -2.64, AlN -3.44, InN -2.34 eV),
+# i.e. VBO relative to GaN, interpolated linearly in the binary fractions (no VBO bowing, as VM2003).
+VM2003_VBO_REL = {"GaN": 0.0, "AlN": -0.80, "InN": 0.30}
 
 # --------------------------------------------------------------------------- zinc-blende binaries (VM2001)
 # Valley DOS masses: m_dos = N^(2/3) (ml mt^2)^(1/3), N = 3 (X), 4 (L).
@@ -335,7 +339,7 @@ def _wz_ternary(A, B, xa, T):
     return out
 
 
-def _wz_params(key, x, y, T):
+def _wz_params(key, x, y, T, offsets="70:30"):
     x = float(np.clip(x, 0, 1)); y = float(np.clip(y, 0, 1))
     if key in WZ:
         p = _wz_binary_T(key, T)
@@ -351,7 +355,12 @@ def _wz_params(key, x, y, T):
     else:
         raise ValueError(f"Unknown material '{key}'")
     eg_gan = _wz_binary_T("GaN", T)["Eg"]
-    p["VBO"] = GAN_VBO - (1 - NITRIDE_CB_FRACTION) * (p["Eg"] - eg_gan)
+    if offsets == "vm2003":
+        f = {"AlGaN": {"AlN": x}, "InGaN": {"InN": x}, "AlInN": {"InN": x, "AlN": 1 - x},
+             "AlInGaN": {"AlN": x, "InN": y}}.get(key, {key: 1.0})
+        p["VBO"] = GAN_VBO + sum(VM2003_VBO_REL[b] * w for b, w in f.items())
+    else:
+        p["VBO"] = GAN_VBO - (1 - NITRIDE_CB_FRACTION) * (p["Eg"] - eg_gan)
     # Donor (Si) energy: shallow up to x(Al) = 0.6, then deepening toward AlN (DX-like).
     return p
 
@@ -373,7 +382,7 @@ def _iv_params(key, x, T):
 
 
 # --------------------------------------------------------------------------- public: one alloy
-def alloy(key, x=0.0, y=0.0, T=300.0):
+def alloy(key, x=0.0, y=0.0, T=300.0, nitride_offsets="70:30"):
     """Unstrained parameters of one material.
 
     Returns a dict with crystal, lattice (a, c), eps, valleys [{name, E, m}], holes [{name, E, m}],
@@ -400,7 +409,7 @@ def alloy(key, x=0.0, y=0.0, T=300.0):
         out["Ed"] = 6.0
         out["Ea"] = 30.0 if not is_inp_like else 35.0
     elif cr == "wz":
-        p = _wz_params(key, x, y, T)
+        p = _wz_params(key, x, y, T, nitride_offsets)
         ev = p["VBO"]
         out.update(a=p["a"], c=p["c"], eps=p["eps"],
                    C11=p["C11"], C12=p["C12"], C13=p["C13"], C33=p["C33"], C44=p["C44"],
