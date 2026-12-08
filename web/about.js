@@ -86,6 +86,17 @@ pinned surface (for GaAs, E<sub>F</sub> pins about 0.7 to 0.8 eV below E<sub>c</
 states). If every state is ionized and the polarization charge is still not balanced, a warning says so: the density is too low to pin
 the surface. The Newton iteration uses a backtracking line search only when surface states are on, because their charge is a steep
 function of the surface potential.</p>
+<h3>Parameter sweeps</h3>
+<p>The <b>Sweep</b> tab varies one parameter of the design (temperature, gate voltage, Schottky barrier, polarization scale,
+orientation θ, surface-state density or level, or any layer's thickness, composition, doping or sheet charge), solves the
+equilibrium problem at each value, and plots a result against it: total or per-layer electron and hole sheet densities, E<sub>c</sub> − E<sub>F</sub>
+at the surface, peak field, potential drop, and for a MOS gate the surface potential, the semiconductor charge Q<sub>s</sub> and the
+capacitance. Each point is a full, independent solve; the previous point's potential is only used as the starting guess.</p>
+<p><b>C–V:</b> with a metal gate, C = −dQ<sub>s</sub>/dV<sub>G</sub> is taken by centred differences on the sweep grid. Because the whole
+structure is in equilibrium, minority carriers follow the gate: this is the <i>low-frequency</i> (quasi-static) C–V curve, which returns to
+C<sub>ox</sub> in inversion. The high-frequency curve, where the inversion charge cannot follow, needs the bias solver (step 3).
+Use enough points: the capacitance is a derivative, so a coarse grid smooths sharp features.</p>
+<p>Click a point on the sweep plot to put that value into the design and see its band diagram.</p>
 <h3>Fixed sheet charges</h3>
 <p>Each layer can carry a fixed sheet charge on its top face (in q·cm⁻²), for oxide fixed charge Q<sub>f</sub>, interface donors on
 AlGaN, or a delta-doped plane. It adds to any polarization charge on that interface.</p>

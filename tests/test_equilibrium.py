@@ -484,3 +484,33 @@ def test_surface_acceptors_deplete_n_gaas():
     # Gauss: trapped surface charge + the semiconductor charge = 0 (free, field-free bottom contact region)
     net = r["summary"]["surface_states_sigma"] + (r["summary"]["ps_total"] - r["summary"]["ns_total"]) + 1e17 * 300e-7 + 1e18 * 200e-7
     assert abs(net) < 0.02 * abs(r["summary"]["surface_states_sigma"])
+
+
+# ---------------------------------------------------------------- parameter sweeps
+def test_sweep_point_warm_start_matches_cold():
+    d = _ex("si_mos_flatband.band.json")
+    out = []
+    for vg in (-1.0, -0.5, 0.0, 0.5):
+        d["top_contact"]["voltage"] = vg
+        warm = json.loads(api.sweep_point(json.dumps(d), True))
+        cold = api.equilibrium(d)
+        assert warm["ok"] and warm["summary"]["converged"]
+        assert abs(warm["summary"]["Q_semiconductor"] - cold["summary"]["Q_semiconductor"]) <= 1e-6 * abs(cold["summary"]["Q_semiconductor"]) + 1e-15
+        out.append(warm["summary"]["Q_semiconductor"])
+    assert all(b < a for a, b in zip(out, out[1:]))        # more gate voltage, more negative semiconductor charge
+
+
+def test_low_frequency_cv_limits():
+    """Accumulation and strong inversion approach C_ox; the minimum is near the depletion capacitance."""
+    d = _ex("si_mos_flatband.band.json")
+    tox = d["stack"][0]["thickness"] * 1e-7                       # cm
+    cox = 3.9 * EPS0 * 1e-2 / tox                                  # F/cm^2 (EPS0 in F/m)
+    def C(v, dv=0.02):
+        q = []
+        for x in (v - dv, v + dv):
+            d["top_contact"]["voltage"] = x
+            q.append(api.equilibrium(d)["summary"]["Q_semiconductor"])
+        return -(q[1] - q[0]) / (2 * dv)
+    assert 0.85 < C(-3.0) / cox < 1.0
+    assert 0.85 < C(3.0) / cox < 1.0
+    assert C(0.0) < 0.3 * cox

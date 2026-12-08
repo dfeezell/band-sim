@@ -93,7 +93,7 @@ async function boot() {
     S.cat = call("material_catalog").materials;
     S.cat.forEach((m) => (S.mat[m.key] = m));
     S.metals = call("metals").metals;
-    initToolbar(); initStackViews(); initLayerEditor(); initMaterialsTab();
+    initToolbar(); initStackViews(); initLayerEditor(); initMaterialsTab(); initSweepTab();
     addPlotBar($("#plot-bands"), csvBands); addPlotBar($("#plot-carriers"), csvBands); addPlotBar($("#plot-field"), csvField); addPlotBar($("#plot-pot"), csvField); addPlotBar($("#plot-rho"), csvField); addPlotBar($("#plot-mat"), csvMat);
     $("#about").innerHTML = window.ABOUT_HTML || "";
     let restored = false;
@@ -216,6 +216,7 @@ function initToolbar() {
     $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + b.dataset.tab));
     if (b.dataset.tab === "bands") resizePlots();
     if (b.dataset.tab === "materials") plotMaterial();
+    if (b.dataset.tab === "sweep") { swFillParams(); const e = $("#plot-sweep"); if (e.data) Plotly.Plots.resize(e); }
   }));
   ["#o-carriers", "#o-field", "#o-pot", "#o-rho", "#o-valleys", "#o-vac", "#o-shade", "#o-units"].forEach((id) => $(id).addEventListener("change", plotBands));
   ["#o-xmin", "#o-xmax"].forEach((id) => $(id).addEventListener("change", () => {

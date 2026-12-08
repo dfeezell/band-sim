@@ -8,7 +8,7 @@
 <meta name="description" content="Browser-based 1D semiconductor band diagram simulator: heterostructures, pn junctions, quantum wells, III-nitride polarization at any orientation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="web/app.css?v=0.2.23">
+<link rel="stylesheet" href="web/app.css?v=0.2.24">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 </head>
@@ -108,6 +108,7 @@
   <section class="right">
     <nav class="tabs" id="tabs">
       <button data-tab="bands" class="active">Band Diagram</button>
+      <button data-tab="sweep" title="Vary one parameter, solve at each value, and plot a result against it">Sweep</button>
       <button data-tab="layers">Layers &amp; Polarization</button>
       <button data-tab="materials">Materials</button>
       <button data-tab="about">Help &amp; Theory</button>
@@ -139,6 +140,26 @@
       <p class="note">Energies are relative to the Fermi level (E<sub>F</sub> = 0, thermal equilibrium). Depth is measured from the top surface; growth runs from right to left.</p>
     </div>
 
+    <div class="tab" id="tab-sweep">
+      <div class="plot-opts">
+        <label>Sweep <select id="sw-param" style="max-width:340px"></select></label>
+        <label>from <input type="text" id="sw-from" style="width:80px"></label>
+        <label>to <input type="text" id="sw-to" style="width:80px"></label>
+        <label>points <input type="number" id="sw-steps" value="21" min="2" max="201" style="width:60px"></label>
+        <label title="Logarithmic spacing (for doping or densities)"><input type="checkbox" id="sw-log"> log steps</label>
+        <span class="hint" id="sw-cur"></span>
+        <button class="btn primary" id="sw-run">▶ Run sweep</button>
+        <span class="spacer"></span>
+        <span class="status" id="sw-status"></span>
+      </div>
+      <div class="plot-opts">
+        <label>Plot <select id="sw-out" style="max-width:380px"></select></label>
+        <label><input type="checkbox" id="sw-ylog"> log y</label>
+        <span class="hint">Each point is a full equilibrium solve. Click a point to load that value into the design.</span>
+      </div>
+      <div class="cards"><div class="card"><div class="card-head"><h4>Sweep result</h4></div><div id="plot-sweep" class="plot short"></div></div></div>
+    </div>
+
     <div class="tab" id="tab-layers">
       <div id="layer-table" class="table-wrap"></div>
     </div>
@@ -161,9 +182,10 @@
 <div class="loading" id="loading"><div class="spinner"></div><div id="loading-msg">Loading the Python engine (about 10 s the first time)…</div></div>
 <div class="toast" id="toast"></div>
 
-<script src="web/about.js?v=0.2.23"></script>
-<script src="web/stackviz.js?v=0.2.23"></script>
-<script src="web/editor.js?v=0.2.23"></script>
-<script src="web/app.js?v=0.2.23"></script>
+<script src="web/about.js?v=0.2.24"></script>
+<script src="web/stackviz.js?v=0.2.24"></script>
+<script src="web/editor.js?v=0.2.24"></script>
+<script src="web/sweep.js?v=0.2.24"></script>
+<script src="web/app.js?v=0.2.24"></script>
 </body>
 </html>

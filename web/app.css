@@ -237,3 +237,5 @@ body.props-float .stack-panel { flex: 1; }
 /* doping-type badge on diagram blocks */
 .badge.dop-n { background: #1f5fae; color: #fff; font-weight: 700; }
 .badge.dop-p { background: #c8461b; color: #fff; font-weight: 700; }
+.plot-opts .hint { color: var(--muted); font-size: 11.5px; }
+#sw-run.stop { background: #c92a2a; border-color: #c92a2a; }

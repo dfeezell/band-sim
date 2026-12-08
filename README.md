@@ -19,7 +19,7 @@ while the Python engine downloads into the browser).
 | 3 | Bias: drift-diffusion, recombination, thermionic emission, tunneling, I–V curves | planned |
 | 4 | Validation against published cases, course examples, help pages | planned |
 
-**Later (after the basics are vetted):** optional dopant diffusion tails per layer (exponential decay in nm/decade, e.g. Mg into an InGaN active region); C–V sweeps for MOS capacitors.
+**Later (after the basics are vetted):** optional dopant diffusion tails per layer (exponential decay in nm/decade, e.g. Mg into an InGaN active region); high-frequency C–V (needs the bias solver).
 
 **Decision pending (with step 2):** whether the default nitride band offsets should switch from the 70:30 rule to the VM2003 absolute valence-band energies (both selectable now).
 
@@ -36,13 +36,17 @@ while the Python engine downloads into the browser).
 - **Strain:** pseudomorphic to the substrate. Zinc blende (001) with hh/lh splitting; wurtzite at any inclination angle
   with the full strain tensor (Romanov et al., J. Appl. Phys. 100, 023522, 2006).
 - **Polarization:** spontaneous + piezoelectric, projected on the growth direction, interface sheet charges and bulk charge in graded layers.
-- **Poisson solver:** Fermi–Dirac statistics, multi-valley conduction band, ohmic / Schottky (pinned) / free boundaries.
+- **Poisson solver:** Fermi–Dirac statistics, multi-valley conduction band, ohmic / Schottky (pinned) / free boundaries;
+  optional surface states on a free surface (donor or acceptor level, or D<sub>it</sub> with a neutral level; Ibbetson model).
+- **Parameter sweeps:** vary temperature, gate voltage, barrier, polarization, orientation, surface states or any layer's thickness,
+  composition, doping or sheet charge, and plot sheet densities, surface band bending, field or low-frequency C–V against it.
 - **Outputs:** band diagram (with vacuum level and gate metal), carrier and ionized-dopant densities, electric field as separate
-  linked plots, each with zoom/pan/PNG/SVG/CSV, layer and interface tables (strain,
+  linked plots, plus electrostatic potential and space charge (with polarization sheets), each with zoom/pan/PNG/SVG/CSV, layer and interface tables (strain,
   polarization, sheet charges, sheet carrier densities), CSV and PNG export.
 - **Examples:** Si MOS capacitors (accumulation, flat band, inversion), a TiN/HfO₂/SiO₂/Si gate stack, a GaN MOS-HEMT, Si and GaAs pn junctions, modulation-doped AlGaAs/GaAs, Schottky barrier, InGaAs/GaAs and InGaAs/InGaAsP
   quantum wells, InAlAs/InGaAs HEMT, Ga- and N-polar GaN HEMTs, InGaN LEDs on c-plane, (20-21) and m-plane,
-  graded-AlGaN polarization doping and a GaN tunnel junction.
+  graded-AlGaN polarization doping, a GaN tunnel junction, an AlGaN/GaN HEMT with surface donors, and antimonides
+  (InAsSb nBn detector, InGaAsSb QW emitter, InAs/AlSb HEMT, InAs/GaSb superlattice).
 
 See *Help & Theory* in the app for the equations, conventions, sources and limitations.
 

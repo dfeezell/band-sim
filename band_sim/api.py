@@ -14,7 +14,7 @@ from .structure import build, with_defaults
 from .materials import VACUUM_VM
 from .poisson import solve
 
-VERSION = "0.2.23"
+VERSION = "0.2.24"
 
 
 def _clean(v):
@@ -108,10 +108,18 @@ def _bulk_pol(st, r):
     return cell / (st["h"] * 1e-9) / Q
 
 
-def equilibrium(design):
-    """Solve the design at thermal equilibrium; return plot arrays and tables (plain Python)."""
+def equilibrium(design, phi0=None):
+    """Solve the design at thermal equilibrium; return plot arrays and tables (plain Python).
+
+    phi0: optional starting potential (same mesh) for a warm start, as used by parameter sweeps."""
     st = build(design)
-    r = solve(st)
+    r = None
+    if phi0 is not None and len(phi0) == len(st["x"]):
+        r = solve(st, phi0=np.asarray(phi0, dtype=float))
+        if not r["converged"]:
+            r = None
+    if r is None:
+        r = solve(st)
     phi = r["phi"]
     fphi = _face_phi(st, r)
     xf = np.concatenate([[0.0], np.cumsum(st["h"])])
@@ -204,7 +212,7 @@ def equilibrium(design):
         ns_total=float(np.sum(r["n"] * st["h"] * 1e-9) * 1e-4),
         ps_total=float(np.sum(r["p"] * st["h"] * 1e-9) * 1e-4),
         potential_drop=float(fphi[0] - fphi[-1]),
-        Ec_surface=float(Ec_all[0]), T=st["T"],
+        Ec_surface=float(st["Ec"][:, 0].min() - fphi[0]), T=st["T"],
     )
     top = with_defaults(design)["top_contact"]
     if top.get("type") == "gate":
@@ -271,7 +279,7 @@ def equilibrium(design):
     if any(m["crystal"] not in (M.crystal_of(subst["material"]), "amorph") for m in st["mats"]):
         warnings.append("Some layers are a different crystal type from the substrate: they are treated as relaxed.")
     return dict(bands=bands, field=field, layers=layers, interfaces=interfaces, surface_sigma=surf,
-                summary=summary, warnings=warnings)
+                summary=summary, warnings=warnings, _phi=phi)
 
 
 def neutral_ref(st, i):
@@ -300,3 +308,21 @@ def layer_properties(design):
         out.append(dict(label=L["label"], material=L["material"], Eg=m["Eg"], Ec=m["Ec"], Ev=m["Ev"],
                         strain=m["strain"], band_shift=m.get("band_shift"), Psp=m["Psp_n"], Ppz=m["Ppz_n"], Pn=m["Pn"]))
     return dict(layers=out)
+
+
+# --------------------------------------------------------------------------- parameter sweeps
+_SWEEP_PHI = {}
+
+
+@_wrap
+def sweep_point(design, warm=True):
+    """One point of an equilibrium parameter sweep: the summary numbers and the sheet densities per layer.
+
+    The previous point's potential is used as the starting guess when the mesh is unchanged (warm start);
+    a cold start is used otherwise, or if the warm start does not converge."""
+    phi0 = _SWEEP_PHI.get("phi") if warm else None
+    r = equilibrium(design, phi0)
+    _SWEEP_PHI["phi"] = r["_phi"]
+    return dict(summary=r["summary"], surface_sigma=r["surface_sigma"],
+                layers=[dict(label=L["label"], ns=L["ns"], ps=L["ps"]) for L in r["layers"]],
+                warnings=r["warnings"])
