@@ -25,6 +25,31 @@ def zb_strain(mat, a_sub):
     return dict(exx=exx, ezz=ezz, dEc=dEc, dEhh=dEv_h - shear, dElh=dEv_h + shear)
 
 
+# --------------------------------------------------------------------------- group IV (diamond)
+def iv_strain(mat, a_sub):
+    """Biaxial (001) strain of a Si/Ge/SiGe layer and its band-edge shifts (eV).
+
+    C. G. Van de Walle, PRB 39, 1871 (1989): with tr = 2 exx + ezz and dE = 2 b (ezz - exx),
+      heavy hole   av tr - dE/2
+      light hole   av tr - d0/2 + dE/4 + (1/2) sqrt(d0^2 + d0 dE + 9/4 dE^2)     (spin-orbit coupled)
+      Delta2 (the two [001] valleys)  acX tr + (2/3) Xi_u (ezz - exx)
+      Delta4 (the four in-plane ones) acX tr - (1/3) Xi_u (ezz - exx)
+      L and Gamma                     hydrostatic only (no splitting for (001) strain)
+    Shifts are relative to the unstrained band edges (valence top = Ev,av + d0/3)."""
+    exx = (a_sub - mat["a"]) / mat["a"]
+    ezz = -2.0 * mat["C12"] / mat["C11"] * exx
+    tr = 2 * exx + ezz
+    sh = ezz - exx
+    dE = 2.0 * mat["b"] * sh
+    d0 = mat["d0"]
+    return dict(exx=exx, ezz=ezz,
+                dEhh=mat["av"] * tr - dE / 2,
+                dElh=mat["av"] * tr - d0 / 2 + dE / 4 + 0.5 * np.sqrt(d0 * d0 + d0 * dE + 2.25 * dE * dE),
+                dED2=mat["acX"] * tr + 2.0 / 3.0 * mat["XiuX"] * sh,
+                dED4=mat["acX"] * tr - 1.0 / 3.0 * mat["XiuX"] * sh,
+                dEL=mat["acL"] * tr, dEG=mat["acG"] * tr)
+
+
 # --------------------------------------------------------------------------- wurtzite
 def _voigt_wz(m):
     C = np.zeros((6, 6))

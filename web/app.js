@@ -12,6 +12,8 @@ const EXAMPLES = [
   { sec: "MOS capacitors", file: "si_mos_accumulation.band.json", label: "Si MOS capacitor, accumulation (V_G = −2 V)" },
   { sec: "MOS capacitors", file: "si_mos_flatband.band.json", label: "Si MOS capacitor at flat band" },
   { sec: "MOS capacitors", file: "si_hfo2_nmos.band.json", label: "TiN / HfO₂ / SiO₂ / p-Si high-k gate stack" },
+  { sec: "MOS capacitors", file: "si_sige_pmos_channel.band.json", label: "SiGe buried p-channel MOS (compressive SiGe on Si)" },
+  { sec: "MOS capacitors", file: "si_sige_strained_si_modfet.band.json", label: "Strained-Si n-MODFET on relaxed Si₀.₇Ge₀.₃" },
   { sec: "MOS capacitors", file: "gan_mos_hemt.band.json", label: "GaN MOS-HEMT: Ni / Al₂O₃ / AlGaN / GaN" },
   { sec: "GaAs and InP", file: "gaas_ingaas_qw.band.json", label: "InGaAs/GaAs quantum wells in a pin diode (compressive strain)" },
   { sec: "GaAs and InP", file: "inp_ingaasp_mqw.band.json", label: "InGaAsP/InP MQW pin (1.55 µm style)" },
@@ -195,6 +197,7 @@ function initToolbar() {
   g("#g-theta", (el) => { S.design.orientation.theta = Math.min(180, Math.max(0, +el.value || 0)); S.design.orientation.preset = "custom"; });
   g("#g-pscale", (el) => (S.design.polarization.scale = Math.max(0, +el.value || 0) / 100));
   g("#g-bstrain", (el) => (S.design.polarization.band_strain = el.checked));
+  g("#g-ivstrain", (el) => (S.design.polarization.iv_strain = el.checked));
   g("#g-offsets", (el) => (S.design.polarization.offsets = el.value));
   g("#g-zboffsets", (el) => (S.design.polarization.zb_offsets = el.value));
   g("#g-polset", (el) => (S.design.polarization.set = el.value));
@@ -244,6 +247,7 @@ function syncToolbar() {
   $("#g-theta").value = d.orientation.theta;
   $("#g-pscale").value = Math.round((d.polarization.scale ?? 1) * 100);
   $("#g-bstrain").checked = d.polarization.band_strain !== false;
+  $("#g-ivstrain").checked = d.polarization.iv_strain !== false;
   $("#g-offsets").value = d.polarization.offsets === "vm2003" ? "vm2003" : "70:30";
   $("#g-zboffsets").value = ["vm2001", "linear"].includes(d.polarization.zb_offsets) ? d.polarization.zb_offsets : "auto";
   $("#g-polset").value = ["romanov", "ambacher2002", "prodhomme2013", "ambacher2021", "karpov2007", "dreyer2016", "auto"].includes(d.polarization.set) ? d.polarization.set : "auto";
@@ -275,6 +279,10 @@ function syncWz() {
   $$(".wz-only").forEach((e) => (e.style.display = wz ? "" : "none"));
   const inas = flatLayers().some((l) => ["InGaAs", "InAlAs", "AlGaInAs"].includes(l.material));
   $$(".inas-only").forEach((e) => (e.style.display = inas ? "" : "none"));
+  const sub = S.design.substrate, sm = S.mat[sub.material];
+  const ivMis = sm?.crystal === "dia" && flatLayers().some((l) => S.mat[l.material]?.crystal === "dia" && !l.relaxed
+    && (l.material !== sub.material || (sm.ncomp >= 1 && Math.abs((+l.x || 0) - (+sub.x || 0)) > 1e-6) || l.x_end != null));
+  $$(".iv-only").forEach((e) => (e.style.display = ivMis ? "" : "none"));
 }
 function syncZoom() {
   const v = S.design.view || {}, sc = $("#o-units").value === "um" ? 1e-3 : 1;
@@ -567,8 +575,8 @@ function plotBands() {
   tr.push({ x: [xs[0], xs[xs.length - 1]], y: [0, 0], name: "E<sub>F</sub>", line: { color: "#495057", width: 1.3, dash: "dash" }, hoverinfo: "skip" });
   if ($("#o-vac").checked) tr.push({ x: xs, y: B.vacuum, name: "E<sub>vac</sub>", line: { color: "#868e96", width: 1.4, dash: "dashdot" }, hovertemplate: "%{y:.3f} eV" });
   if (allV) {
-    const vc = ["#1f5fae", "#4dabf7", "#15aabf"], hc = ["#d9480f", "#f59f00"];
-    B.valleys.forEach((v, i) => tr.push({ x: xs, y: v.E, name: v.name + " valley", line: { color: vc[i % 3], width: 1.2, dash: "dot" }, hovertemplate: "%{y:.3f} eV" }));
+    const vc = ["#1f5fae", "#4dabf7", "#15aabf", "#7048e8"], hc = ["#d9480f", "#f59f00"];
+    B.valleys.forEach((v, i) => tr.push({ x: xs, y: v.E, name: v.name + " valley", line: { color: vc[i % 4], width: 1.2, dash: "dot" }, hovertemplate: "%{y:.3f} eV" }));
     B.holes.forEach((v, i) => tr.push({ x: xs, y: v.E, name: v.name, line: { color: hc[i % 2], width: 1.2, dash: "dot" }, hovertemplate: "%{y:.3f} eV" }));
   }
   const lay = baseLayout("Energy (eV)", um);

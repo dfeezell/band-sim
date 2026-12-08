@@ -33,7 +33,8 @@ while the Python engine downloads into the browser).
   InSb, InGaSb, AlGaSb, AlInSb, InAsSb, GaAsSb, AlAsSb, AlGaAsSb, InGaAsSb; Si, Ge and SiGe; gate dielectrics SiO₂, Si₃N₄, Al₂O₃,
   HfO₂, ZrO₂. All on one absolute (vacuum-referenced) energy scale.
 - **MOS gates:** metal gate with work function and gate voltage (V<sub>G</sub> slider), surface potential and semiconductor charge.
-- **Strain:** pseudomorphic to the substrate. Zinc blende (001) with hh/lh splitting; wurtzite at any inclination angle
+- **Strain:** pseudomorphic to the substrate. Zinc blende (001) with hh/lh splitting; Si/Ge/SiGe (001) with Δ2/Δ4 valley
+  and hh/lh splitting (Van de Walle 1989; switchable); wurtzite at any inclination angle
   with the full strain tensor (Romanov et al., J. Appl. Phys. 100, 023522, 2006).
 - **Polarization:** spontaneous + piezoelectric, projected on the growth direction, interface sheet charges and bulk charge in graded layers.
 - **Poisson solver:** Fermi–Dirac statistics, multi-valley conduction band, ohmic / Schottky (pinned) / free boundaries;

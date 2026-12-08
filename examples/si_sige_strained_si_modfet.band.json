@@ -1,0 +1,103 @@
+{
+ "temperature": 300,
+ "orientation": {
+  "theta": 0,
+  "preset": "c"
+ },
+ "polarization": {
+  "scale": 1.0,
+  "spontaneous": true,
+  "piezo": true,
+  "iv_strain": true
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "name": "Strained-Si n-channel MODFET on relaxed Si0.7Ge0.3",
+ "substrate": {
+  "material": "SiGe",
+  "x": 0.3,
+  "y": 0
+ },
+ "top_contact": {
+  "type": "schottky",
+  "barrier": 0.6
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "Si cap",
+   "material": "Si",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 10,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "n-SiGe supply",
+   "material": "SiGe",
+   "x": 0.3,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 15,
+   "doping_type": "n",
+   "doping": 3e+18,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "SiGe spacer",
+   "material": "SiGe",
+   "x": 0.3,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 8,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "strained Si channel",
+   "material": "Si",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 12,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "relaxed SiGe buffer",
+   "material": "SiGe",
+   "x": 0.3,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 500,
+   "doping_type": "p",
+   "doping": 1000000000000000.0,
+   "Ea": null,
+   "relaxed": false
+  }
+ ],
+ "notes": "Tensile Si on a relaxed Si0.7Ge0.3 virtual substrate (the substrate setting): the two Delta2 valleys drop about 0.17 eV below the SiGe conduction band and hold the 2DEG. Turn 'Si/Ge strain' off to compare.",
+ "view": {
+  "xmin": 0,
+  "xmax": 100
+ }
+}

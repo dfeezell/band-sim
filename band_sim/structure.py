@@ -14,7 +14,8 @@ DEFAULTS = dict(
     name="Untitled", temperature=300.0,
     substrate=dict(material="GaN", x=0.0, y=0.0),
     orientation=dict(theta=0.0),
-    polarization=dict(scale=1.0, spontaneous=True, piezo=True, band_strain=True, offsets="70:30", set="auto", zb_offsets="auto"),
+    polarization=dict(scale=1.0, spontaneous=True, piezo=True, band_strain=True, offsets="70:30", set="auto", zb_offsets="auto",
+                      iv_strain=True),
     top_contact=dict(type="ohmic", barrier=1.0, charge=0.0, workfunction=4.08, voltage=0.0, metal="Al"),
     bottom_contact=dict(type="ohmic"),
     mesh=dict(factor=1.0),
@@ -110,6 +111,7 @@ def build(design):
     use_sp = bool(pol.get("spontaneous", True))
     use_pz = bool(pol.get("piezo", True))
     band_strain = bool(pol.get("band_strain", True))
+    iv_strain = bool(pol.get("iv_strain", True))
     offsets = "vm2003" if pol.get("offsets") == "vm2003" else "70:30"
     mf = float(d["mesh"].get("factor", 1.0)) or 1.0
 
@@ -133,10 +135,10 @@ def build(design):
                    round(f, 4) if graded else 0, _relax(lay))
             if key not in cache:
                 cache[key] = _strained(layer_material(lay, f, T, offsets, pol_set, zbo), smat, theta, _relax(lay),
-                                       pscale, use_sp, use_pz, band_strain)
+                                       pscale, use_sp, use_pz, band_strain, iv_strain)
             cells.append((xc, h, li, cache[key]))
             xpos += h
-        mid = _strained(layer_material(lay, 0.5, T, offsets, pol_set, zbo), smat, theta, _relax(lay), pscale, use_sp, use_pz, band_strain)
+        mid = _strained(layer_material(lay, 0.5, T, offsets, pol_set, zbo), smat, theta, _relax(lay), pscale, use_sp, use_pz, band_strain, iv_strain)
         info.append(dict(label=lay["_label"], name=lay.get("name", ""), material=lay["material"],
                          x=lay.get("x"), y=lay.get("y"), x_end=lay.get("x_end"), y_end=lay.get("y_end"),
                          start=start, end=xpos, thickness=t,
@@ -218,7 +220,7 @@ def _names(mats, which, k):
     return names
 
 
-def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz, band_strain=True):
+def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz, band_strain=True, iv_strain=True):
     """Copy of `mat` with strained band edges and the normal polarization Pn (C/m^2)."""
     m = {k: (list(v) if isinstance(v, list) else v) for k, v in mat.items()}
     m["valleys"] = [dict(v) for v in mat["valleys"]]
@@ -237,6 +239,27 @@ def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz, band_strain=Tru
             v["E"] += s["dEc"]
         m["holes"][0]["E"] += s["dEhh"]
         m["holes"][1]["E"] += s["dElh"]
+    elif mat["crystal"] == "dia" and same_family and iv_strain and float(relaxed) < 1.0 \
+            and abs(smat["a"] - mat["a"]) > 1e-9 * mat["a"]:
+        a_ref = smat["a"] + float(relaxed) * (mat["a"] - smat["a"])
+        s = S.iv_strain(mat, a_ref)
+        m["strain"] = dict(exx=s["exx"], ezz=s["ezz"])
+        vs = {v["name"]: v for v in m["valleys"]}
+        x = vs["X"]
+        # split the six X (Delta) valleys: Delta4 keeps index 0, Delta2 is appended; DOS mass per group from
+        # N ~ m^(3/2) (two of six valleys: (1/3)^(2/3) of the six-valley DOS mass)
+        d4 = dict(name="Δ4", E=x["E"] + s["dED4"], m=x["m"] * (2.0 / 3.0) ** (2.0 / 3.0))
+        d2 = dict(name="Δ2", E=x["E"] + s["dED2"], m=x["m"] * (1.0 / 3.0) ** (2.0 / 3.0))
+        vs["L"]["E"] += s["dEL"]
+        vs["Γ"]["E"] += s["dEG"]
+        m["valleys"] = [d4, vs["L"], vs["Γ"], d2]
+        ev = mat["holes"][0]["E"]
+        if len(m["holes"]) == 1:          # Si: one DOS hole band -> hh + lh with the same total DOS mass
+            sc = mat["mh_dos"] / (mat["mhh"] ** 1.5 + mat["mlh"] ** 1.5) ** (2.0 / 3.0)
+            m["holes"] = [dict(name="hh", E=ev, m=mat["mhh"] * sc), dict(name="lh", E=ev, m=mat["mlh"] * sc)]
+        m["holes"][0]["E"] = ev + s["dEhh"]
+        m["holes"][1]["E"] = ev + s["dElh"]
+        m["band_shift"] = dict(dEhh=s["dEhh"], dElh=s["dElh"], dED2=s["dED2"], dED4=s["dED4"], dEL=s["dEL"])
     elif mat["crystal"] == "wz":
         R = 1.0 if not same_family else float(relaxed)
         if R < 1.0:

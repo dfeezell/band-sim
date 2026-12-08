@@ -261,6 +261,18 @@ IV = {
                mX=_mv(1.35, 0.29, 6), mL=_mv(1.59, 0.0815, 4), mG=0.038, mhh=0.28, mlh=0.044, mh_dos=0.29,
                eps=16.2, VBO=VACUUM_VM - 4.0 - 0.662, Ed=12.0, Ea=11.0, me_qw=1.59, mhh_z=0.20, mlh_z=0.046),
 }
+# Strain (pseudomorphic (001) growth). Elastic constants (GPa): Si 165.8/63.9, Ge 128.5/48.3 (Landolt-Boernstein).
+# Deformation potentials (eV) from C. G. Van de Walle, PRB 39, 1871 (1989), Table I (model-solid theory, Van de Walle and
+# Martin PRB 34, 5621 (1986)): valence hydrostatic av, shear b, spin-orbit d0; conduction Delta (X) and L valleys:
+# dilatation (Xi_d + Xi_u/3) on the absolute scale (= av + the tabulated Xi_d + Xi_u/3 - av), shear Xi_u(Delta).
+# The Gamma valley (relevant only for Ge-rich alloys) uses the gap deformation potential -9.1 eV from the Ge E0 pressure
+# coefficient (12.1 meV/kbar, bulk modulus 75 GPa), on top of av.
+IV_STRAIN = {
+    "Si": dict(C11=165.8, C12=63.9, av=2.46, b=-2.35, d0=0.044, acX=2.46 + 1.72, XiuX=9.16, acL=2.46 - 3.12, acG=2.46 - 9.1),
+    "Ge": dict(C11=128.5, C12=48.3, av=1.24, b=-2.86, d0=0.29, acX=1.24 + 1.31, XiuX=9.42, acL=1.24 - 2.78, acG=1.24 - 9.1),
+}
+for _k in IV:
+    IV[_k].update(IV_STRAIN[_k])
 
 
 def varshni(E0, alpha, beta, T):
@@ -583,7 +595,11 @@ def alloy(key, x=0.0, y=0.0, T=300.0, nitride_offsets="70:30", pol_set="romanov"
         if key == "Si":
             out["holes"] = [dict(name="h", E=ev, m=p["mh_dos"])]
         else:
-            out["holes"] = [dict(name="hh", E=ev, m=p["mhh"]), dict(name="lh", E=ev, m=p["mlh"])]
+            # hh and lh masses scaled so that their combined DOS mass equals the (interpolated) DOS mass:
+            # identity for Ge, and SiGe joins Si continuously (Si's 1.15 includes warping and nonparabolicity)
+            s_ = p["mh_dos"] / (p["mhh"] ** 1.5 + p["mlh"] ** 1.5) ** (2.0 / 3.0)
+            out["holes"] = [dict(name="hh", E=ev, m=p["mhh"] * s_), dict(name="lh", E=ev, m=p["mlh"] * s_)]
+        out.update({k: p[k] for k in ("C11", "C12", "av", "b", "d0", "acX", "XiuX", "acL", "acG", "mhh", "mlh", "mh_dos")})
         out["me_qw"] = p["me_qw"]
         out["mhh_z"] = p["mhh_z"]
         out["mlh_z"] = p["mlh_z"]

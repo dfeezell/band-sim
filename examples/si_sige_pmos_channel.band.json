@@ -1,0 +1,92 @@
+{
+ "temperature": 300,
+ "orientation": {
+  "theta": 0,
+  "preset": "c"
+ },
+ "polarization": {
+  "scale": 1.0,
+  "spontaneous": true,
+  "piezo": true,
+  "iv_strain": true
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "name": "SiGe buried p-channel MOS (compressive Si0.7Ge0.3 on Si)",
+ "substrate": {
+  "material": "Si",
+  "x": 0,
+  "y": 0
+ },
+ "top_contact": {
+  "type": "gate",
+  "metal": "p+ poly-Si",
+  "workfunction": 5.17,
+  "voltage": -0.5,
+  "barrier": 1.0
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "SiO₂ gate oxide",
+   "material": "SiO2",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 4,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "Si cap",
+   "material": "Si",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 3,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "SiGe channel",
+   "material": "SiGe",
+   "x": 0.3,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 10,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "n-Si body",
+   "material": "Si",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 400,
+   "doping_type": "n",
+   "doping": 1e+17,
+   "Ea": null,
+   "relaxed": false
+  }
+ ],
+ "notes": "Compressively strained Si0.7Ge0.3 on Si: the heavy-hole band rises about 0.18 eV, so holes collect in the buried SiGe well before the Si surface inverts. Sweep the gate voltage in the Sweep tab.",
+ "view": {
+  "xmin": 0,
+  "xmax": 60
+ }
+}

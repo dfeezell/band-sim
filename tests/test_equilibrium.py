@@ -514,3 +514,42 @@ def test_low_frequency_cv_limits():
     assert 0.85 < C(-3.0) / cox < 1.0
     assert 0.85 < C(3.0) / cox < 1.0
     assert C(0.0) < 0.3 * cox
+
+
+# ---------------------------------------------------------------- group-IV (Si/Ge/SiGe) strain
+def _iv_layer(mat, x, sub, sx, iv=True):
+    from band_sim import structure as ST
+    d = {"substrate": {"material": sub, "x": sx}, "stack": [{"kind": "layer", "material": mat, "x": x, "thickness": 10}],
+         "top_contact": {"type": "ohmic"}, "polarization": {"iv_strain": iv}}
+    return ST.build(d)["layers"][0]["mid"], M.alloy(sub, sx, 0, 300)
+
+
+def test_sige_on_si_compressive():
+    m, si = _iv_layer("SiGe", 0.3, "Si", 0)
+    v = {q["name"]: q["E"] for q in m["valleys"]}
+    h = {q["name"]: q["E"] for q in m["holes"]}
+    assert m["strain"]["exx"] < 0 < m["strain"]["ezz"]
+    assert v["Δ4"] < v["Δ2"]                       # compressive: in-plane valleys lowest
+    assert h["hh"] > h["lh"]                       # compressive: heavy hole on top
+    assert 0.15 < m["Ev"] - si["Ev"] < 0.25        # People-Bean / Rieger-Vogl about 0.2 eV
+    assert abs(m["Ec"] - si["Ec"]) < 0.08          # nearly flat conduction band (type II, small)
+    g, _ = _iv_layer("Ge", 0, "Si", 0)
+    assert 0.6 < g["Ev"] - si["Ev"] < 0.8          # strained Ge on Si: about 0.74 eV
+    off, _ = _iv_layer("SiGe", 0.3, "Si", 0, iv=False)
+    assert off["strain"] is None
+
+
+def test_strained_si_on_relaxed_sige_tensile():
+    m, sg = _iv_layer("Si", 0, "SiGe", 0.3)
+    v = {q["name"]: q["E"] for q in m["valleys"]}
+    h = {q["name"]: q["E"] for q in m["holes"]}
+    assert v["Δ2"] < v["Δ4"] and h["lh"] > h["hh"]
+    assert 0.12 < sg["Ec"] - m["Ec"] < 0.20        # electron well in Si, ~0.17 eV (HSE, arXiv:2603.13219)
+    # hole DOS kept equal to unstrained Si's when the band splits
+    assert abs(m["holes"][0]["m"] ** 1.5 + m["holes"][1]["m"] ** 1.5 - 1.15 ** 1.5) < 1e-9
+
+
+def test_sige_hole_dos_continuous_with_si():
+    a = M.alloy("Si", 0, 0, 300); b = M.alloy("SiGe", 1e-4, 0, 300)
+    dos = lambda m: sum(h["m"] ** 1.5 for h in m["holes"])
+    assert abs(dos(a) - dos(b)) / dos(a) < 1e-3

@@ -14,7 +14,7 @@ from .structure import build, with_defaults
 from .materials import VACUUM_VM
 from .poisson import solve
 
-VERSION = "0.2.24"
+VERSION = "0.2.25"
 
 
 def _clean(v):
@@ -265,10 +265,11 @@ def equilibrium(design, phi0=None):
             warnings.append(f"The field in the insulator reaches {Eox:.0f} MV/cm, beyond typical dielectric breakdown "
                             "(about 10 MV/cm for SiO2).")
     sa = M.alloy(dd["substrate"]["material"], float(dd["substrate"].get("x") or 0), float(dd["substrate"].get("y") or 0), st["T"])
-    if any(L["mid"]["crystal"] == "dia" and sa.get("a") and abs(L["mid"]["a"] - sa["a"]) / sa["a"] > 1e-3
-           for L in st["layers"]):
-        warnings.append("Si/Ge/SiGe layers are treated as unstrained (relaxed): strain shifts of their band edges "
-                        "are not included yet, so a pseudomorphic SiGe layer on Si is not modeled exactly.")
+    if dd["polarization"].get("iv_strain", True) is False and any(
+            L["mid"]["crystal"] == "dia" and sa.get("a") and abs(L["mid"]["a"] - sa["a"]) / sa["a"] > 1e-3
+            for L in st["layers"]):
+        warnings.append("Si/Ge/SiGe strain is switched off: these layers are treated as unstrained (relaxed), "
+                        "so a pseudomorphic SiGe layer on Si is not modeled exactly.")
     big = [L["label"] for L in st["layers"] if L["mid"].get("strain")
            and max(abs(v) for v in L["mid"]["strain"].values() if v is not None) > 0.04]
     if big:
