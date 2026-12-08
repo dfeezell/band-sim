@@ -19,6 +19,8 @@ while the Python engine downloads into the browser).
 | 3 | Bias: drift-diffusion, recombination, thermionic emission, tunneling, I–V curves | planned |
 | 4 | Validation against published cases, course examples, help pages | planned |
 
+**Later (after the basics are vetted):** optional dopant diffusion tails per layer (exponential decay in nm/decade, e.g. Mg into an InGaN active region); C–V sweeps for MOS capacitors.
+
 ## What version 0.2 does
 
 - **Stack builder** with a block-diagram view (drag and drop, to-scale strip, PNG/SVG export) and a list view; repeated groups
