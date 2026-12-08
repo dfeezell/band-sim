@@ -8,7 +8,7 @@
 <meta name="description" content="Browser-based 1D semiconductor band diagram simulator: heterostructures, pn junctions, quantum wells, III-nitride polarization at any orientation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="web/app.css?v=0.2.22">
+<link rel="stylesheet" href="web/app.css?v=0.2.23">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 </head>
@@ -62,6 +62,11 @@
     <label class="tb" title="Boundary condition at the top surface">Top
       <select id="g-top"><option value="ohmic">Ohmic</option><option value="schottky">Schottky / pinned</option><option value="gate">Metal gate (MOS)</option><option value="free">Free surface</option></select>
       <span id="g-barrier-w"><input type="number" id="g-barrier" step="0.05" style="width:58px"> eV</span></label>
+    <span class="tb" id="g-ss-w" title="Surface states on the free top surface. Off: the surface carries only the polarization (and any fixed sheet) charge. Donor or acceptor: one discrete level, a density N_ss (cm⁻²) at an energy below E_c at the surface (Ibbetson et al., APL 77, 250 (2000): AlGaN/GaN surface donors near 1.65 eV). Dit: a uniform density across the gap (cm⁻² eV⁻¹) around a charge-neutrality level, empty above it donor-like, filled above it acceptor-like; a large Dit pins E_F at that level like a Schottky barrier.">
+      <label><input type="checkbox" id="g-ss-on"> Surface states</label>
+      <span id="g-ss-opts"><select id="g-ss-model"><option value="donor">Donor level</option><option value="acceptor">Acceptor level</option><option value="dit">D<sub>it</sub> + neutral level</option></select>
+      <span id="g-ss-level-w"><input type="text" id="g-ss-n" style="width:66px"> cm⁻² at E<sub>c</sub> − <input type="number" id="g-ss-level" step="0.05" style="width:58px"> eV</span>
+      <span id="g-ss-dit-w"><input type="text" id="g-ss-dit" style="width:66px"> cm⁻²eV⁻¹, E<sub>CNL</sub> = E<sub>c</sub> − <input type="number" id="g-ss-cnl" step="0.05" style="width:58px"> eV</span></span></span>
     <span class="tb" id="g-gate-w" title="Gate metal (work function) and gate voltage relative to the grounded bottom contact">
       <select id="g-metal"></select> Φ<sub>m</sub> <input type="number" id="g-wf" step="0.01" style="width:60px"> eV
       V<sub>G</sub> <input type="range" id="g-vg-r" min="-5" max="5" step="0.05"><input type="number" id="g-vg" step="0.1" style="width:60px"> V</span>
@@ -156,9 +161,9 @@
 <div class="loading" id="loading"><div class="spinner"></div><div id="loading-msg">Loading the Python engine (about 10 s the first time)…</div></div>
 <div class="toast" id="toast"></div>
 
-<script src="web/about.js?v=0.2.22"></script>
-<script src="web/stackviz.js?v=0.2.22"></script>
-<script src="web/editor.js?v=0.2.22"></script>
-<script src="web/app.js?v=0.2.22"></script>
+<script src="web/about.js?v=0.2.23"></script>
+<script src="web/stackviz.js?v=0.2.23"></script>
+<script src="web/editor.js?v=0.2.23"></script>
+<script src="web/app.js?v=0.2.23"></script>
 </body>
 </html>

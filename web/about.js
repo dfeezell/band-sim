@@ -63,8 +63,29 @@ the solution is exact for an MOS capacitor at any V<sub>G</sub>, with minority c
 present, case). The KPIs give the surface potential ψ<sub>s</sub> (band bending at the semiconductor surface) and the charge in the
 semiconductor.</li>
 <li><b>Free surface:</b> zero field outside the stack. The polarization bound charge at the surface is then included, which usually
-gives very large fields: real surfaces are pinned, so use this option with care.</li>
+gives very large fields: real surfaces are pinned, so use this option with care, or turn on surface states.</li>
 </ul>
+<h3>Surface states (free surface, optional)</h3>
+<p>With a free top surface, the <b>Surface states</b> switch adds charge in states at the surface whose occupation follows the Fermi
+level, so the surface pins itself instead of being set by hand. Off (the default) leaves the solver exactly as before. Three models:</p>
+<ul>
+<li><b>Donor level:</b> a density N<sub>ss</sub> (cm⁻²) of donor-like states at one energy E<sub>t</sub> = E<sub>c,s</sub> − E<sub>d</sub>
+below the conduction band at the surface. They are neutral when filled and positive when empty:
+σ<sub>ss</sub> = qN<sub>ss</sub> / [1 + exp((E<sub>F</sub> − E<sub>t</sub>)/kT)]. This is the model of Ibbetson et al., Appl. Phys. Lett.
+77, 250 (2000), for AlGaN/GaN HEMTs: donors near 1.65 eV below E<sub>c</sub> supply the 2DEG electrons, giving a critical barrier
+thickness t<sub>cr</sub> = ε(E<sub>d</sub> − ΔE<sub>c</sub>)/(qσ<sub>pol</sub>) (about 4 to 5 nm for Al<sub>0.25</sub>GaN) below which
+no 2DEG forms, and n<sub>s</sub> ≈ σ<sub>pol</sub>(1 − t<sub>cr</sub>/t) above it.</li>
+<li><b>Acceptor level:</b> the same with acceptor-like states, neutral when empty and negative when filled:
+σ<sub>ss</sub> = −qN<sub>ss</sub> / [1 + exp((E<sub>t</sub> − E<sub>F</sub>)/kT)].</li>
+<li><b>D<sub>it</sub> + neutral level:</b> a uniform density D<sub>it</sub> (cm⁻² eV⁻¹) across the gap with a charge neutrality level
+E<sub>CNL</sub> (Bardeen's model): σ<sub>ss</sub> = qD<sub>it</sub>(E<sub>CNL</sub> − E<sub>F</sub>), with E<sub>F</sub> held inside the
+gap at the surface. A large D<sub>it</sub> (10<sup>14</sup> cm⁻² eV⁻¹ and above) pins E<sub>F</sub> at E<sub>CNL</sub>, which reproduces a
+pinned surface (for GaAs, E<sub>F</sub> pins about 0.7 to 0.8 eV below E<sub>c</sub>).</li>
+</ul>
+<p>The KPIs give the trapped charge, the fraction of a single level that is ionized, and the net surface charge (polarization + fixed +
+states). If every state is ionized and the polarization charge is still not balanced, a warning says so: the density is too low to pin
+the surface. The Newton iteration uses a backtracking line search only when surface states are on, because their charge is a steep
+function of the surface potential.</p>
 <h3>Fixed sheet charges</h3>
 <p>Each layer can carry a fixed sheet charge on its top face (in q·cm⁻²), for oxide fixed charge Q<sub>f</sub>, interface donors on
 AlGaN, or a delta-doped plane. It adds to any polarization charge on that interface.</p>

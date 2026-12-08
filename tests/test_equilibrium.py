@@ -415,3 +415,72 @@ def test_ingaas_offsets_by_substrate():
     assert qc("GaAs", 0.2, "auto") == pytest.approx(0.65, abs=0.03)     # strained InGaAs/GaAs, model-solid
     assert qc("GaAs", 0.2, "vm2001") == pytest.approx(0.38, abs=0.03)
     assert qc("InP", 0.53, "auto") == pytest.approx(0.44, abs=0.03)     # lattice-matched, VM2001 bowing
+
+
+# ---------------------------------------------------------------- surface states (free top surface)
+def _ex(name):
+    import os
+    with open(os.path.join(os.path.dirname(__file__), "..", "examples", name)) as fh:
+        return json.load(fh)
+
+
+def test_surface_states_off_is_unchanged():
+    d = _ex("algan_gan_hemt.band.json")
+    d["top_contact"] = {"type": "free"}
+    a = api.equilibrium(d)
+    d["top_contact"]["surface_states"] = {"enabled": False, "model": "donor", "density": 1e14, "level": 1.65}
+    b = api.equilibrium(d)
+    assert np.allclose(a["bands"]["Ec"], b["bands"]["Ec"], atol=0, rtol=0)
+    assert "states" not in b["surface_sigma"]
+
+
+def test_surface_donors_ibbetson_critical_thickness():
+    """Ibbetson et al., APL 77, 250 (2000): with surface donors pinning the surface, ns = sigma (1 - t_cr/t),
+    t_cr = eps (Ed - dEc) / (q sigma). Below t_cr there is (almost) no 2DEG."""
+    d = _ex("algan_gan_hemt.band.json")
+    d["polarization"]["set"] = "romanov"
+    d["top_contact"] = {"type": "free", "surface_states": {"enabled": True, "model": "donor", "density": 1e14, "level": 1.65}}
+    res = {}
+    for t in (3, 25):
+        d["stack"][0]["thickness"] = t
+        r = api.equilibrium(d)
+        assert r["summary"]["converged"]
+        res[t] = r
+    r = res[25]
+    sig = r["interfaces"][0]["sigma_cm2"] * 1e4 * Q
+    dEc = -r["interfaces"][0]["dEc"]
+    eps = r["layers"][0]["eps"] * EPS0 if "eps" in r["layers"][0] else 9.0 * EPS0
+    tcr = eps * (1.65 - dEc) / sig * 1e9                  # nm
+    ns_an = r["interfaces"][0]["sigma_cm2"] * (1 - tcr / 25)
+    assert 2 < tcr < 8
+    assert abs(r["summary"]["ns_total"] - ns_an) / ns_an < 0.15
+    assert res[3]["summary"]["ns_total"] < 0.15 * r["summary"]["ns_total"]
+    # surface pinned within ~kT-scale of the donor level, donors only partly ionized
+    assert abs(r["summary"]["surface_Ec_minus_EF"] - 1.65) < 0.05
+    assert 0 < r["surface_sigma"]["states_ionized_fraction"] < 1
+
+
+def test_surface_dit_pins_at_neutral_level():
+    d = _ex("gaas_schottky.band.json")
+    d["top_contact"] = {"type": "free", "surface_states": {"enabled": True, "model": "dit", "dit": 1e15, "cnl": 0.8}}
+    r = api.equilibrium(d)
+    assert r["summary"]["converged"]
+    assert abs(r["summary"]["surface_Ec_minus_EF"] - 0.8) < 0.02      # strong pinning: like a 0.8 eV Schottky barrier
+    assert r["summary"]["surface_states_sigma"] < 0                    # n-type: states hold negative charge
+    s = _ex("gaas_schottky.band.json")
+    rs = api.equilibrium(s)
+    assert abs(r["summary"]["ns_total"] - rs["summary"]["ns_total"]) / rs["summary"]["ns_total"] < 0.05
+
+
+def test_surface_acceptors_deplete_n_gaas():
+    d = _ex("gaas_schottky.band.json")
+    d["top_contact"] = {"type": "free"}
+    flat = api.equilibrium(d)["summary"]["Ec_surface"]
+    d["top_contact"]["surface_states"] = {"enabled": True, "model": "acceptor", "density": 1e12, "level": 0.7}
+    r = api.equilibrium(d)
+    assert r["summary"]["converged"]
+    assert r["summary"]["surface_states_sigma"] < 0
+    assert r["summary"]["Ec_surface"] > flat + 0.2                    # band bending up (depletion)
+    # Gauss: trapped surface charge + the semiconductor charge = 0 (free, field-free bottom contact region)
+    net = r["summary"]["surface_states_sigma"] + (r["summary"]["ps_total"] - r["summary"]["ns_total"]) + 1e17 * 300e-7 + 1e18 * 200e-7
+    assert abs(net) < 0.02 * abs(r["summary"]["surface_states_sigma"])

@@ -125,6 +125,51 @@ def sheet_charges(st, phiT, phiB):
     return interior, top, bot
 
 
+SS_DEFAULTS = dict(enabled=False, model="donor", density=2e13, level=1.65, dit=1e13, cnl=1.0)
+
+
+def surface_state_params(st, phiT):
+    """Surface-state settings of a free top surface, or None when they are off or the top is a contact."""
+    ss = st["design"]["top_contact"].get("surface_states") or {}
+    if phiT is not None or not ss.get("enabled"):
+        return None
+    out = {**SS_DEFAULTS, **ss}
+    if out["model"] not in ("donor", "acceptor", "dit"):
+        out["model"] = "donor"
+    return out
+
+
+def surface_state_charge(st, ss, phi0):
+    """Charge (C/m^2) in the surface states at the top face and its derivative d sigma / d phi0.
+
+    Energies are measured down from the conduction-band edge at the surface, Ec,s = Ec0 - phi0, with EF = 0.
+      donor:    single level Et = Ec,s - level; positive when empty,   sigma = +q Nss / (1 + exp((EF - Et)/kT))
+      acceptor: single level Et = Ec,s - level; negative when filled,  sigma = -q Nss / (1 + exp((Et - EF)/kT))
+      dit:      uniform density Dit (cm^-2 eV^-1) across the gap with a charge neutrality level
+                E0 = Ec,s - cnl; states above E0 are acceptor-like, below donor-like:
+                sigma = q Dit (E0 - EF), with EF clipped to the gap at the surface (the states end at the band edges).
+    """
+    kT = KB_EV * st["T"]
+    ec0 = float(st["Ec"][:, 0].min())
+    ev0 = float(st["Ev"][:, 0].max())
+    if ss["model"] in ("donor", "acceptor"):
+        N = float(ss["density"]) * 1e4 * Q
+        z = (phi0 - ec0 + float(ss["level"])) / kT          # (EF - Et) / kT
+        z = float(np.clip(z, -_EXP_MAX, _EXP_MAX))
+        if ss["model"] == "donor":
+            f = 1.0 / (1.0 + np.exp(z))                    # empty (ionized) fraction
+            return N * f, -N * f * (1 - f) / kT, f
+        f = 1.0 / (1.0 + np.exp(-z))                       # filled (ionized) fraction
+        return -N * f, -N * f * (1 - f) / kT, f
+    D = float(ss["dit"]) * 1e4 * Q                         # C m^-2 eV^-1
+    ecs, evs = ec0 - phi0, ev0 - phi0
+    e0 = ecs - float(ss["cnl"])
+    if evs < 0.0 < ecs:
+        return D * e0, -D, None
+    ef = ecs if ecs <= 0.0 else evs                        # EF outside the gap: all states filled or empty
+    return D * (e0 - ef), 0.0, None
+
+
 def solve(st, phi0=None, tol=1e-9, max_iter=200):
     x = st["x"] * 1e-9
     h = st["h"] * 1e-9
@@ -141,6 +186,7 @@ def solve(st, phi0=None, tol=1e-9, max_iter=200):
     sig_cell[1:] += 0.5 * sig_int
     sig_cell[0] += sig_top + float(st["design"]["top_contact"].get("charge", 0.0) or 0.0) * Q * 1e4 * (phiT is None)
     sig_cell[-1] += sig_bot
+    ss = surface_state_params(st, phiT)
     gT = eps[0] / (0.5 * h[0]) if phiT is not None else 0.0
     gB = eps[-1] / (0.5 * h[-1]) if phiB is not None else 0.0
 
@@ -151,6 +197,10 @@ def solve(st, phi0=None, tol=1e-9, max_iter=200):
     for it in range(1, max_iter + 1):
         rho, drho, _ = charge(st, phi)
         R = h * rho + sig_cell
+        dss = 0.0
+        if ss is not None:
+            sss, dss, _ = surface_state_charge(st, ss, phi[0])
+            R[0] += sss
         R[:-1] += gf * (phi[1:] - phi[:-1])
         R[1:] -= gf * (phi[1:] - phi[:-1])
         if phiT is not None:
@@ -158,6 +208,7 @@ def solve(st, phi0=None, tol=1e-9, max_iter=200):
         if phiB is not None:
             R[-1] -= gB * (phi[-1] - phiB)
         diag = h * drho
+        diag[0] += dss
         diag[:-1] -= gf
         diag[1:] -= gf
         diag[0] -= gT
@@ -172,10 +223,30 @@ def solve(st, phi0=None, tol=1e-9, max_iter=200):
         big = np.max(np.abs(dphi))
         if big > vlim:
             dphi = np.clip(dphi, -vlim, vlim)
+        if ss is not None and big > tol:
+            # surface states make the top-cell charge a steep Fermi step: backtrack on the residual norm
+            def resid(ph):
+                rr = h * charge(st, ph)[0] + sig_cell
+                rr[0] += surface_state_charge(st, ss, ph[0])[0]
+                rr[:-1] += gf * (ph[1:] - ph[:-1])
+                rr[1:] -= gf * (ph[1:] - ph[:-1])
+                if phiB is not None:
+                    rr[-1] -= gB * (ph[-1] - phiB)
+                return np.linalg.norm(rr)
+            r0 = np.linalg.norm(R)
+            lam = 1.0
+            for _ in range(30):
+                if resid(phi + lam * dphi) < r0:
+                    break
+                lam *= 0.5
+            dphi = lam * dphi
         phi = phi + dphi
         if big < tol:
             converged = True
             break
     rho, drho, car = charge(st, phi)
+    if ss is not None:
+        sss, _, occ = surface_state_charge(st, ss, phi[0])
+        car["surface_states"] = dict(model=ss["model"], sigma=sss, occupancy=occ)
     return dict(phi=phi, converged=converged, iterations=it, phiT=phiT, phiB=phiB,
                 sig_int=sig_int, sig_top=sig_top, sig_bot=sig_bot, gf=gf, **car)

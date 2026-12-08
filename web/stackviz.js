@@ -44,7 +44,13 @@ function topText() {
   const t = S.design.top_contact;
   if (t.type === "gate") return `Gate: ${esc(t.metal || "metal")}, Φ<sub>m</sub> = ${fmt(t.workfunction)} eV, V<sub>G</sub> = ${fmt(t.voltage)} V`;
   if (t.type === "schottky") return `Top: Schottky / pinned, Φ<sub>B</sub> = ${fmt(t.barrier)} eV`;
-  return t.type === "free" ? "Top: free surface" : "Top: ohmic contact";
+  if (t.type === "free") {
+    const ss = t.surface_states;
+    if (!ss || !ss.enabled) return "Top: free surface";
+    if (ss.model === "dit") return `Top: free surface, D<sub>it</sub> = ${sci(ss.dit ?? 1e13)} cm⁻²eV⁻¹, E<sub>CNL</sub> = E<sub>c</sub> − ${fmt(ss.cnl ?? 1)} eV`;
+    return `Top: free surface, ${ss.model === "acceptor" ? "acceptor" : "donor"} states ${sci(ss.density ?? 2e13)} cm⁻² at E<sub>c</sub> − ${fmt(ss.level ?? 1.65)} eV`;
+  }
+  return "Top: ohmic contact";
 }
 function subText() {
   const s = S.design.substrate, m = S.mat[s.material];

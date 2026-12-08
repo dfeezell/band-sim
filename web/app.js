@@ -17,6 +17,7 @@ const EXAMPLES = [
   { sec: "GaAs and InP", file: "inp_ingaasp_mqw.band.json", label: "InGaAsP/InP MQW pin (1.55 µm style)" },
   { sec: "GaAs and InP", file: "inp_ingaas_inalas_hemt.band.json", label: "InAlAs/InGaAs/InP HEMT" },
   { sec: "III-nitrides", file: "algan_gan_hemt.band.json", label: "AlGaN/GaN HEMT (Ga-polar)" },
+  { sec: "III-nitrides", file: "algan_gan_hemt_surface_donors.band.json", label: "AlGaN/GaN HEMT, surface donors (Ibbetson)" },
   { sec: "III-nitrides", file: "nplar_gan_algan_hemt.band.json", label: "N-polar GaN/AlGaN HEMT" },
   { sec: "III-nitrides", file: "ingan_mqw_led_cplane.band.json", label: "InGaN/GaN MQW LED, c-plane" },
   { sec: "III-nitrides", file: "ingan_mqw_led_semipolar.band.json", label: "InGaN/GaN MQW LED, semipolar (20-21)" },
@@ -200,6 +201,14 @@ function initToolbar() {
   g("#g-top", (el) => (S.design.top_contact.type = el.value));
   g("#g-barrier", (el) => (S.design.top_contact.barrier = +el.value || 0));
   g("#g-bot", (el) => (S.design.bottom_contact.type = el.value));
+  const ssOf = () => (S.design.top_contact.surface_states = Object.assign({ enabled: false, model: "donor", density: 2e13, level: 1.65, dit: 1e13, cnl: 1.0 }, S.design.top_contact.surface_states || {}));
+  g("#g-ss-on", (el) => (ssOf().enabled = el.checked));
+  g("#g-ss-model", (el) => (ssOf().model = el.value));
+  g("#g-ss-level", (el) => (ssOf().level = +el.value || 0));
+  g("#g-ss-cnl", (el) => (ssOf().cnl = +el.value || 0));
+  const numIn = (key) => (el) => { const v = Number(String(el.value).replace(/\s/g, "")); if (isFinite(v) && v >= 0) ssOf()[key] = v; else { toast("Enter a density such as 2e13", true); el.value = sci(ssOf()[key]); } };
+  g("#g-ss-n", numIn("density"));
+  g("#g-ss-dit", numIn("dit"));
   $("#design-name").addEventListener("blur", () => { const n = $("#design-name").textContent.trim() || "Untitled"; if (n !== S.design.name) { pushHistory(true); S.design.name = n; changed(false); } });
   $("#design-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
   $$("#tabs button").forEach((b) => b.addEventListener("click", () => {
@@ -241,6 +250,15 @@ function syncToolbar() {
   $("#g-barrier").value = d.top_contact.barrier ?? 1.0;
   $("#g-barrier-w").style.display = d.top_contact.type === "schottky" ? "" : "none";
   $("#g-bot").value = d.bottom_contact.type || "ohmic";
+  const ss = Object.assign({ enabled: false, model: "donor", density: 2e13, level: 1.65, dit: 1e13, cnl: 1.0 }, d.top_contact.surface_states || {});
+  $("#g-ss-w").style.display = d.top_contact.type === "free" ? "" : "none";
+  $("#g-ss-on").checked = !!ss.enabled;
+  $("#g-ss-opts").style.display = ss.enabled ? "" : "none";
+  $("#g-ss-model").value = ss.model;
+  $("#g-ss-level-w").style.display = ss.model === "dit" ? "none" : "";
+  $("#g-ss-dit-w").style.display = ss.model === "dit" ? "" : "none";
+  $("#g-ss-n").value = sci(ss.density); $("#g-ss-level").value = ss.level;
+  $("#g-ss-dit").value = sci(ss.dit); $("#g-ss-cnl").value = ss.cnl;
   const tc = d.top_contact, isGate = tc.type === "gate";
   $("#g-gate-w").style.display = isGate ? "" : "none";
   if (isGate) {
@@ -482,6 +500,11 @@ function renderKpis() {
   } else {
     items.push(k("Potential drop, top → bottom", fmt(-s.potential_drop, 3), "V"));
     items.push(k("E<sub>c</sub> − E<sub>F</sub> at surface", fmt(s.Ec_surface, 3), "eV"));
+  }
+  if (s.surface_states_sigma !== undefined) {
+    const fr = S.res.surface_sigma.states_ionized_fraction;
+    items.push(k("Surface-state charge σ<sub>ss</sub>/q", fmt(s.surface_states_sigma), "cm⁻²" + (fr !== undefined ? ` (${(100 * fr).toFixed(fr < 0.01 || fr > 0.99 ? 2 : 1)} % ionized)` : "")));
+    items.push(k("Net surface charge σ/q", fmt(s.surface_net_sigma), "cm⁻²"));
   }
   $("#kpis").innerHTML = items.join("");
   $("#warnings").innerHTML = (S.res.warnings || []).map((w) => `<div>${esc(w)}</div>`).join("");

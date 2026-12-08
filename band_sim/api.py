@@ -14,7 +14,7 @@ from .structure import build, with_defaults
 from .materials import VACUUM_VM
 from .poisson import solve
 
-VERSION = "0.2.22"
+VERSION = "0.2.23"
 
 
 def _clean(v):
@@ -191,6 +191,12 @@ def equilibrium(design):
                                dEc=float(st["Ec"].min(axis=0)[f + 1] - st["Ec"].min(axis=0)[f]),
                                dEv=float(st["Ev"].max(axis=0)[f + 1] - st["Ev"].max(axis=0)[f])))
     surf = dict(top=r["sig_top"] / Q * 1e-4, bottom=r["sig_bot"] / Q * 1e-4)
+    if r.get("surface_states"):
+        sst = r["surface_states"]
+        surf["states"] = sst["sigma"] / Q * 1e-4
+        surf["states_model"] = sst["model"]
+        if sst["occupancy"] is not None:
+            surf["states_ionized_fraction"] = float(sst["occupancy"])
     Ec_all = st["Ec"].min(axis=0) - phi
     summary = dict(
         converged=r["converged"], iterations=r["iterations"], cells=len(phi), total_thickness=st["total"],
@@ -231,10 +237,17 @@ def equilibrium(design):
         if phib < 0 or phib > eg0:
             warnings.append(f"The Schottky barrier ({phib:g} eV) lies outside the band gap of the top layer "
                             f"(0 to {eg0:.2f} eV), which is not physical.")
-    if tc.get("type") == "free" and abs(surf["top"]) > 5e12:
+    if "states" in surf:
+        summary["surface_states_sigma"] = surf["states"]
+        summary["surface_net_sigma"] = surf["top"] + float(tc.get("charge", 0.0) or 0.0) + surf["states"]
+        summary["surface_Ec_minus_EF"] = float(Ec_all[0])
+        if surf.get("states_ionized_fraction", 0.5) > 0.999 and abs(surf["top"]) > abs(surf["states"]):
+            warnings.append("All surface states are ionized and still do not balance the polarization charge at the "
+                            "surface: the surface is not pinned. Raise the surface-state density.")
+    elif tc.get("type") == "free" and abs(surf["top"]) > 5e12:
         warnings.append(f"Free surface: the polarization bound charge there ({surf['top']:.2e} q/cm²) is left "
                         "uncompensated. Real surfaces are largely neutralized by surface states; consider a Schottky "
-                        "top contact or a compensating surface charge.")
+                        "top contact or a compensating surface charge, or turn on surface states.")
     amorph = np.array([m["crystal"] == "amorph" for m in st["mats"]])
     if amorph.any():
         cf = np.zeros(len(E_face), dtype=bool)
