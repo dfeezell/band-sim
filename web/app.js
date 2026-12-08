@@ -569,14 +569,15 @@ function plotBands() {
   syncZoom();
   const rng = viewRange(B, sc);
   // ---- bands
-  const DEP = $("#o-dep").checked && B.depletion && B.depletion.kind ? B.depletion : null;
+  const depOK = !!(B.depletion && B.depletion.kind);     // only pn junctions and doped Schottky contacts
+  $("#o-dep-l").style.display = depOK ? "" : "none";
+  const DEP = $("#o-dep").checked && depOK ? B.depletion : null;
   const DS = { dash: "dash", width: 1.6 };
   const dnote = $("#dep-note");
-  if ($("#o-dep").checked) {
-    const D = B.depletion || {};
+  if (DEP) {
+    const D = DEP;
     let t;
-    if (!D.kind) t = esc(D.note || "No depletion-approximation result for this structure.");
-    else if (D.kind === "pn") t = `Depletion approximation (dashed): V<sub>bi</sub> = ${fmt(D.Vbi, 3)} V, x<sub>n</sub> = ${fmt(D.xn, 3)} nm, x<sub>p</sub> = ${fmt(D.xp, 3)} nm, W = ${fmt(D.W, 3)} nm, |E|<sub>max</sub> = ${fmt(D.Emax / 1000, 3)} MV/cm (N<sub>D</sub> = ${sci(D.Nd)}, N<sub>A</sub> = ${sci(D.Na)} cm⁻³).`;
+    if (D.kind === "pn") t = `Depletion approximation (dashed): V<sub>bi</sub> = ${fmt(D.Vbi, 3)} V, x<sub>n</sub> = ${fmt(D.xn, 3)} nm, x<sub>p</sub> = ${fmt(D.xp, 3)} nm, W = ${fmt(D.W, 3)} nm, |E|<sub>max</sub> = ${fmt(D.Emax / 1000, 3)} MV/cm (N<sub>D</sub> = ${sci(D.Nd)}, N<sub>A</sub> = ${sci(D.Na)} cm⁻³).`;
     else t = `Depletion approximation (dashed): band bending V<sub>bi</sub> = ${fmt(D.Vbi, 3)} V, W = ${fmt(D.W, 3)} nm, |E|<sub>max</sub> = ${fmt(D.Emax / 1000, 3)} MV/cm (N = ${sci(D.N)} cm⁻³).`;
     if (D.warnings && D.warnings.length) t += " " + D.warnings.map(esc).join(" ");
     dnote.innerHTML = t; dnote.classList.remove("hidden");
