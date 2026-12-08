@@ -8,7 +8,7 @@
 <meta name="description" content="Browser-based 1D semiconductor band diagram simulator: heterostructures, pn junctions, quantum wells, III-nitride polarization at any orientation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="web/app.css?v=0.2.6">
+<link rel="stylesheet" href="web/app.css?v=0.2.7">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 </head>
@@ -53,6 +53,7 @@
       θ <input type="number" id="g-theta" min="0" max="180" step="0.1" style="width:62px">°</label>
     <label class="tb wz-only" title="Scale applied to all polarization charges (100% = full theoretical value)">Pol.
       <input type="number" id="g-pscale" min="0" max="200" step="5" style="width:58px">%</label>
+    <label class="tb wz-only" title="Shift the nitride band edges with strain (VM2003 deformation potentials, Chuang–Chang 6×6 valence band)"><input type="checkbox" id="g-bstrain"> Strain shifts</label>
     <label class="tb" title="Boundary condition at the top surface">Top
       <select id="g-top"><option value="ohmic">Ohmic</option><option value="schottky">Schottky / pinned</option><option value="gate">Metal gate (MOS)</option><option value="free">Free surface</option></select>
       <span id="g-barrier-w"><input type="number" id="g-barrier" step="0.05" style="width:58px"> eV</span></label>
@@ -146,9 +147,9 @@
 <div class="loading" id="loading"><div class="spinner"></div><div id="loading-msg">Loading the Python engine (about 10 s the first time)…</div></div>
 <div class="toast" id="toast"></div>
 
-<script src="web/about.js?v=0.2.6"></script>
-<script src="web/stackviz.js?v=0.2.6"></script>
-<script src="web/editor.js?v=0.2.6"></script>
-<script src="web/app.js?v=0.2.6"></script>
+<script src="web/about.js?v=0.2.7"></script>
+<script src="web/stackviz.js?v=0.2.7"></script>
+<script src="web/editor.js?v=0.2.7"></script>
+<script src="web/app.js?v=0.2.7"></script>
 </body>
 </html>

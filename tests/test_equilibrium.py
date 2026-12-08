@@ -256,3 +256,31 @@ def test_ge_pn_junction_converges():
     r = solve(d)
     Ec = np.array(r["bands"]["Ec"], dtype=float)
     assert 0.4 < Ec[0] - Ec[-1] < 0.66
+
+
+# --------------------------------------------------------------------------- nitride band-edge strain shifts
+def test_wz_band_shifts():
+    gan = M.alloy("GaN")
+    # unstrained: no shift
+    sh = S.wz_band_shifts(gan, np.zeros((3, 3)))
+    assert sh["dEc"] == 0 and abs(sh["dEv_top"]) < 1e-12
+    # c-plane InGaN on GaN (biaxial compression): gap opens by ~0.05-0.12 eV at x = 0.15
+    m = M.alloy("InGaN", 0.15)
+    sh = S.wz_band_shifts(m, S.wz_strain(m, gan["a"], gan["c"], 0.0))
+    assert 0.05 < sh["dEc"] - sh["dEv_top"] < 0.12
+    # hydrostatic check: dEc = acz*ezz + act*(exx+eyy), acz = a1 + D1, act = a2 + D2 (GaN: -8.6, -6.8 eV)
+    e = np.diag([0.001, 0.001, 0.001])
+    assert S.wz_band_shifts(gan, e)["dEc"] == pytest.approx(-8.6e-3 - 2 * 6.8e-3, abs=1e-9)
+    # tensile c-plane GaN-like strain lifts the crystal-field (CH) band toward the top
+    m = M.alloy("AlGaN", 0.25)
+    sh = S.wz_band_shifts(m, S.wz_strain(m, gan["a"], gan["c"], 0.0))
+    assert sh["dEc"] - sh["dEv_top"] < 0
+
+
+def test_band_strain_toggle():
+    d = json.loads(open("examples/algan_gan_hemt.band.json").read())
+    d["polarization"]["band_strain"] = False
+    off = solve(d)["layers"][0]["Eg"]
+    d["polarization"]["band_strain"] = True
+    on = solve(d)["layers"][0]["Eg"]
+    assert on < off - 0.05          # tensile AlGaN barrier: smaller gap with strain shifts

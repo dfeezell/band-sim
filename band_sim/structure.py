@@ -14,7 +14,7 @@ DEFAULTS = dict(
     name="Untitled", temperature=300.0,
     substrate=dict(material="GaN", x=0.0, y=0.0),
     orientation=dict(theta=0.0),
-    polarization=dict(scale=1.0, spontaneous=True, piezo=True),
+    polarization=dict(scale=1.0, spontaneous=True, piezo=True, band_strain=True),
     top_contact=dict(type="ohmic", barrier=1.0, charge=0.0, workfunction=4.08, voltage=0.0, metal="Al"),
     bottom_contact=dict(type="ohmic"),
     mesh=dict(factor=1.0),
@@ -97,6 +97,7 @@ def build(design):
     pscale = float(pol.get("scale", 1.0))
     use_sp = bool(pol.get("spontaneous", True))
     use_pz = bool(pol.get("piezo", True))
+    band_strain = bool(pol.get("band_strain", True))
     mf = float(d["mesh"].get("factor", 1.0)) or 1.0
 
     cells = []          # (x_center, h, layer_index, material dict, strained info)
@@ -119,10 +120,10 @@ def build(design):
                    round(f, 4) if graded else 0, bool(lay.get("relaxed")))
             if key not in cache:
                 cache[key] = _strained(layer_material(lay, f, T), smat, theta, bool(lay.get("relaxed")),
-                                       pscale, use_sp, use_pz)
+                                       pscale, use_sp, use_pz, band_strain)
             cells.append((xc, h, li, cache[key]))
             xpos += h
-        mid = _strained(layer_material(lay, 0.5, T), smat, theta, bool(lay.get("relaxed")), pscale, use_sp, use_pz)
+        mid = _strained(layer_material(lay, 0.5, T), smat, theta, bool(lay.get("relaxed")), pscale, use_sp, use_pz, band_strain)
         info.append(dict(label=lay["_label"], name=lay.get("name", ""), material=lay["material"],
                          x=lay.get("x"), y=lay.get("y"), x_end=lay.get("x_end"), y_end=lay.get("y_end"),
                          start=start, end=xpos, thickness=t,
@@ -176,12 +177,13 @@ def _names(mats, which, k):
     return names
 
 
-def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz):
+def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz, band_strain=True):
     """Copy of `mat` with strained band edges and the normal polarization Pn (C/m^2)."""
     m = {k: (list(v) if isinstance(v, list) else v) for k, v in mat.items()}
     m["valleys"] = [dict(v) for v in mat["valleys"]]
     m["holes"] = [dict(h) for h in mat["holes"]]
     m["strain"] = None
+    m["band_shift"] = None
     m["Psp_n"] = 0.0
     m["Ppz_n"] = 0.0
     same_family = mat["crystal"] == smat["crystal"]
@@ -199,6 +201,12 @@ def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz):
         else:
             e = np.zeros((3, 3))
         psp, ppz = S.wz_polarization(mat, e, theta)
+        if band_strain:
+            sh = S.wz_band_shifts(mat, e)
+            for v in m["valleys"]:
+                v["E"] += sh["dEc"]
+            m["holes"][0]["E"] += sh["dEv_top"]
+            m["band_shift"] = sh
         m["strain"] = dict(exx=float(e[0, 0]), eyy=float(e[1, 1]), ezz=float(e[2, 2]),
                            eyz=float(e[1, 2]), exz=float(e[0, 2]))
         m["Psp_n"] = psp if use_sp else 0.0

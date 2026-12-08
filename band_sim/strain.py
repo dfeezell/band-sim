@@ -90,3 +90,36 @@ def miller_angle(h, k, l, c_over_a):
         return 90.0
     t = np.degrees(np.arctan2(2.0 * c_over_a * s, np.sqrt(3.0) * abs(l)))
     return t if l > 0 else 180.0 - t
+
+
+def wz_band_shifts(mat, eps):
+    """Strain shifts (eV) of the wurtzite conduction-band edge and the three valence-band edges.
+
+    Conduction band: dEc = acz*ezz + act*(exx + eyy) with acz = a1 + D1, act = a2 + D2 (VM2003).
+    Valence band: eigenvalues of the 6x6 Chuang-Chang Hamiltonian at k = 0 with strain, relative to the
+    unstrained top of the valence band. Returns dict(dEc, dEv=[top, 2nd, 3rd], dEv_top).
+    """
+    acz, act = mat["a1"] + mat["D1"], mat["a2"] + mat["D2"]
+    exx, eyy, ezz = eps[0, 0], eps[1, 1], eps[2, 2]
+    dEc = acz * ezz + act * (exx + eyy)
+
+    def levels(e):
+        d1, d2 = mat["dcr"], mat["dso"] / 3.0
+        lam = mat["D1"] * e[2, 2] + mat["D2"] * (e[0, 0] + e[1, 1])
+        th = mat["D3"] * e[2, 2] + mat["D4"] * (e[0, 0] + e[1, 1])
+        K = mat["D5"] * (e[0, 0] - e[1, 1] + 2j * e[0, 1])
+        H = mat["D6"] * (e[0, 2] + 1j * e[1, 2])
+        F, G, D = d1 + d2 + lam + th, d1 - d2 + lam + th, np.sqrt(2.0) * d2
+        Hm = np.array([
+            [F, -np.conj(K), -np.conj(H), 0, 0, 0],
+            [-K, G, H, 0, 0, D],
+            [-H, np.conj(H), lam, 0, D, 0],
+            [0, 0, 0, F, -K, H],
+            [0, 0, D, -np.conj(K), G, -np.conj(H)],
+            [0, D, 0, np.conj(H), -H, lam]], dtype=complex)
+        w = np.sort(np.linalg.eigvalsh(Hm))[::-1]
+        return w[::2]                      # Kramers pairs -> three distinct levels, highest first
+
+    top0 = levels(np.zeros((3, 3)))[0]
+    lv = levels(eps) - top0
+    return dict(dEc=float(dEc), dEv=[float(v) for v in lv], dEv_top=float(lv[0]))

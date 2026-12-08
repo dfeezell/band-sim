@@ -147,7 +147,7 @@ def equilibrium(design):
             Eg=m["Eg"], Ec=m["Ec"], Ev=m["Ev"], a=m["a"], c=m["c"], eps=m["eps"],
             valleys=[dict(name=v["name"], E=v["E"], m=v["m"]) for v in m["valleys"]],
             holes=[dict(name=h["name"], E=h["E"], m=h["m"]) for h in m["holes"]],
-            strain=m["strain"], Psp=m["Psp_n"], Ppz=m["Ppz_n"], Pn=m["Pn"],
+            strain=m["strain"], band_shift=m.get("band_shift"), Psp=m["Psp_n"], Ppz=m["Ppz_n"], Pn=m["Pn"],
             ns=float(np.sum(r["n"][cells] * to_cm3 * hcm)), ps=float(np.sum(r["p"][cells] * to_cm3 * hcm)),
             crystal=m["crystal"],
         ))
@@ -217,5 +217,5 @@ def layer_properties(design):
     for L in st["layers"]:
         m = L["mid"]
         out.append(dict(label=L["label"], material=L["material"], Eg=m["Eg"], Ec=m["Ec"], Ev=m["Ev"],
-                        strain=m["strain"], Psp=m["Psp_n"], Ppz=m["Ppz_n"], Pn=m["Pn"]))
+                        strain=m["strain"], band_shift=m.get("band_shift"), Psp=m["Psp_n"], Ppz=m["Ppz_n"], Pn=m["Pn"]))
     return dict(layers=out)

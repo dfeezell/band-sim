@@ -12,6 +12,11 @@ Sources
   A. E. Romanov, T. J. Baker, S. Nakamura and J. S. Speck, J. Appl. Phys. 100, 023522 (2006),
   which takes Psp from F. Bernardini, V. Fiorentini and D. Vanderbilt, PRB 56, R10024 (1997).
   Nitride heterojunction offsets use the common rule dEc : dEv = 70 : 30 (NITRIDE_CB_FRACTION).
+  Strain shifts of the nitride band edges: VM2003 interband deformation potentials a1 = acz - D1,
+  a2 = act - D2, valence-band D1..D6, crystal-field and spin-orbit splittings (GaN and InN values
+  cross-checked against the nextnano wurtzite database, which quotes VM2003; AlN from VM2003, which
+  takes them from Shimada et al. -- TO VERIFY against the VM2003 table). The valence-band edges come
+  from the 6x6 strain Hamiltonian of S. L. Chuang and C. S. Chang, PRB 54, 2491 (1996), at k = 0.
 * Silicon: Green, J. Appl. Phys. 67, 2944 (1990) effective masses for Nc, Nv at 300 K;
   Varshni coefficients from Thurmond (1975).
 
@@ -88,13 +93,16 @@ ZB_BOW = {
 WZ = {
     "GaN": dict(a=3.189, c=5.185, Eg0=3.510, alpha=0.909e-3, beta=830, me=0.20, mh=1.50, eps=9.5,
                 C11=367, C12=135, C13=103, C33=405, C44=95, Psp=-0.029, e31=-0.49, e33=0.73, e15=-0.40,
-                Ed=15.0, Ea=170.0),
+                Ed=15.0, Ea=170.0,
+                a1=-4.9, a2=-11.3, D1=-3.7, D2=4.5, D3=8.2, D4=-4.1, D5=-4.0, D6=-5.5, dcr=0.010, dso=0.017),
     "AlN": dict(a=3.112, c=4.982, Eg0=6.25, alpha=1.799e-3, beta=1462, me=0.32, mh=2.70, eps=9.0,
                 C11=396, C12=137, C13=108, C33=373, C44=116, Psp=-0.081, e31=-0.58, e33=1.55, e15=-0.48,
-                Ed=250.0, Ea=510.0),
+                Ed=250.0, Ea=510.0,
+                a1=-3.4, a2=-11.8, D1=-17.1, D2=7.9, D3=8.8, D4=-3.9, D5=-3.4, D6=-3.4, dcr=-0.169, dso=0.019),
     "InN": dict(a=3.54, c=5.705, Eg0=0.78, alpha=0.245e-3, beta=624, me=0.07, mh=1.00, eps=15.3,
                 C11=223, C12=115, C13=92, C33=224, C44=48, Psp=-0.032, e31=-0.49, e33=0.73, e15=-0.40,
-                Ed=10.0, Ea=70.0),
+                Ed=10.0, Ea=70.0,
+                a1=-3.5, a2=-3.5, D1=-3.7, D2=4.5, D3=8.2, D4=-4.1, D5=-4.0, D6=-5.5, dcr=0.040, dso=0.005),
 }
 WZ_BOW = {
     frozenset(("AlN", "GaN")): 0.8,
@@ -309,7 +317,8 @@ def _zb_params(key, x, y, T):
 
 
 # --------------------------------------------------------------------------- wurtzite interpolation
-_WZ_LINEAR = ("a", "c", "me", "mh", "eps", "C11", "C12", "C13", "C33", "C44", "Psp", "e31", "e33", "e15", "Ed", "Ea")
+_WZ_LINEAR = ("a", "c", "me", "mh", "eps", "C11", "C12", "C13", "C33", "C44", "Psp", "e31", "e33", "e15", "Ed", "Ea",
+              "a1", "a2", "D1", "D2", "D3", "D4", "D5", "D6", "dcr", "dso")
 
 
 def _wz_binary_T(name, T):
@@ -396,7 +405,8 @@ def alloy(key, x=0.0, y=0.0, T=300.0):
         ev = p["VBO"]
         out.update(a=p["a"], c=p["c"], eps=p["eps"],
                    C11=p["C11"], C12=p["C12"], C13=p["C13"], C33=p["C33"], C44=p["C44"],
-                   Psp=p["Psp"], e31=p["e31"], e33=p["e33"], e15=p["e15"])
+                   Psp=p["Psp"], e31=p["e31"], e33=p["e33"], e15=p["e15"],
+                   **{k: p[k] for k in ("a1", "a2", "D1", "D2", "D3", "D4", "D5", "D6", "dcr", "dso")})
         out["valleys"] = [dict(name="Γ", E=ev + p["Eg"], m=p["me"])]
         out["holes"] = [dict(name="hh", E=ev, m=p["mh"])]
         out["me_qw"] = p["me"]

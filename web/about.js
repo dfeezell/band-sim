@@ -73,6 +73,11 @@ Band shifts from the deformation potentials of Vurgaftman et al. (2001): ΔE<sub
 <li><b>Wurtzite, any orientation:</b> following Romanov et al., J. Appl. Phys. 100, 023522 (2006), the in-plane strain components
 equal the misfit with the template and the three out-of-plane components relax so that the free surface carries no traction. This gives
 the full strain tensor, including the shear strain of semipolar layers.</li>
+<li><b>Wurtzite band-edge shifts</b> (toolbar <i>Strain shifts</i>, on by default): ΔE<sub>c</sub> = a<sub>cz</sub>ε<sub>zz</sub> + a<sub>ct</sub>(ε<sub>xx</sub>+ε<sub>yy</sub>)
+with a<sub>cz</sub> = a<sub>1</sub>+D<sub>1</sub>, a<sub>ct</sub> = a<sub>2</sub>+D<sub>2</sub>; the valence-band edges are the eigenvalues of the 6×6 strain Hamiltonian of
+Chuang and Chang, PRB 54, 2491 (1996), at k = 0 with crystal-field and spin-orbit splitting, using the full strain tensor (so semipolar shear is included).
+Deformation potentials and splittings from Vurgaftman and Meyer, J. Appl. Phys. 94, 3675 (2003), interpolated linearly in alloys.
+The AlN values are still being checked against that paper's table.</li>
 </ul>
 <h3>Polarization (III-nitrides)</h3>
 <p>The growth direction makes an angle θ with [0001]: θ = 0° is Ga-polar c-plane, 180° is N-polar, 90° is nonpolar (m- or a-plane),
@@ -108,8 +113,7 @@ versus composition.</p>
 <li>Equilibrium only: no applied bias or current yet.</li>
 <li>Classical carriers: no quantization in wells or 2DEGs yet (Schrödinger–Poisson is the next step). Carrier densities in thin wells and
 2DEG peaks are therefore those of bulk 3D states.</li>
-<li>Nitrides: one valence band with an effective DOS mass, and strain shifts of the band edges are not applied (the gaps with bowing are used
-as given). Polarization does include the full strain.</li>
+<li>Nitrides: one valence band with an effective DOS mass; its edge is the top of the three strained valence bands (heavy, light or crystal-field hole, whichever is highest).</li>
 <li>Zinc blende is (001) only. Group IV layers (Si, Ge, SiGe) are not strained.</li>
 <li>Deep levels, traps, interface states and surface charge other than pinning are not included yet.</li>
 </ul>
