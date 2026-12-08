@@ -151,6 +151,7 @@ def test_algan_gan_2deg_density():
     """Compare with the Ambacher et al. (2000) electrostatics: ns = sigma/q - eps/(q^2 d) (phiB + EF - dEc)."""
     x, d_nm, phiB = 0.25, 25.0, 1.0
     d = dict(substrate=dict(material="GaN"), top_contact=dict(type="schottky", barrier=phiB),
+             polarization=dict(set="romanov"),   # sigma value below is for the Romanov constants
              stack=[dict(material="AlGaN", x=x, thickness=d_nm),
                     dict(material="GaN", thickness=1500, doping_type="n", doping=1e15)])
     r = solve(d)

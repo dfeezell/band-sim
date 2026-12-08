@@ -14,7 +14,7 @@ DEFAULTS = dict(
     name="Untitled", temperature=300.0,
     substrate=dict(material="GaN", x=0.0, y=0.0),
     orientation=dict(theta=0.0),
-    polarization=dict(scale=1.0, spontaneous=True, piezo=True, band_strain=True, offsets="70:30", set="romanov"),
+    polarization=dict(scale=1.0, spontaneous=True, piezo=True, band_strain=True, offsets="70:30", set="auto"),
     top_contact=dict(type="ohmic", barrier=1.0, charge=0.0, workfunction=4.08, voltage=0.0, metal="Al"),
     bottom_contact=dict(type="ohmic"),
     mesh=dict(factor=1.0),

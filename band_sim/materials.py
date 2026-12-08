@@ -109,7 +109,7 @@ def _dreyer_psp():
 
 def resolve_pol_set(name, theta):
     """'auto': Dreyer 2016 for c-plane (theta 0 or 180), Prodhomme 2013 for tilted growth."""
-    if name == "auto":
+    if name in (None, "", "auto"):
         return "dreyer2016" if min(abs(theta), abs(180 - theta)) < 1e-6 else "prodhomme2013"
     return name if name in POL_SETS else "romanov"
 
