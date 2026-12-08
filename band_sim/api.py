@@ -14,7 +14,7 @@ from .structure import build, with_defaults
 from .materials import VACUUM_VM
 from .poisson import solve
 
-VERSION = "0.2.32"
+VERSION = "0.2.33"
 
 
 def _clean(v):

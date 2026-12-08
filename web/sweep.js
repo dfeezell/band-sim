@@ -160,7 +160,8 @@ function swPlot() {
   const fin = yRaw.filter((v) => v !== null && isFinite(v));
   const ymax = Math.max(...fin.map(Math.abs)), span = Math.max(...fin) - Math.min(...fin);
   const mode = $("#sw-ymode").value;
-  const wantRel = mode === "rel" || (mode === "auto" && fin.length > 1 && ymax > 0 && span / ymax < 0.02);
+  const flat = fin.length > 1 && ymax > 0 && span / ymax < 0.02;      // changes by less than 2 % over the sweep
+  const wantRel = mode === "rel";
   let y = yRaw, ytitle = `${swSub(o[1])} (${esc(o[2])})`, hoverY = `%{customdata:.4g} ${o[2]}`;
   const ylogWanted = $("#sw-ylog").checked && yRaw.some((v) => v > 0);
   if (wantRel && !ylogWanted) {
@@ -188,7 +189,7 @@ function swPlot() {
     legend: { x: 0.01, xanchor: "left", y: 0.99, bgcolor: "rgba(255,255,255,0.8)" },
     font: { family: "Inter, system-ui, sans-serif", size: 12 },
     xaxis: { ...AX, title: { text: `${swSub(p.label)}${p.unit ? " (" + esc(p.unit) + ")" : ""}`, standoff: 6 }, type: p.log ? "log" : "linear", exponentformat: "power" },
-    yaxis: { ...AX, title: { text: ytitle, standoff: 6 }, type: ylog ? "log" : "linear", exponentformat: "power", zeroline: !ylog, zerolinecolor: "#ced4da" },
+    yaxis: { ...AX, title: { text: ytitle, standoff: 6 }, type: ylog ? "log" : "linear", rangemode: (!ylog && !wantRel && flat) ? "tozero" : "normal", exponentformat: "power", zeroline: !ylog, zerolinecolor: "#ced4da" },
     shapes: [{ type: "line", xref: "x", yref: "paper", x0: p.cur, x1: p.cur, y0: 0, y1: 1, line: { color: "#868e96", width: 1, dash: "dot" } }],
     annotations: [{ x: p.cur, y: 1, xref: "x", yref: "paper", yanchor: "bottom", showarrow: false, text: "design", font: { size: 10, color: "#868e96" } }],
   };
