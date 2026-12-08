@@ -101,17 +101,15 @@ def build(design):
         if float(lay.get("thickness", 0)) <= 0:
             raise ValueError(f"Layer '{lay['_label']}' has zero thickness.")
     sub = d["substrate"]
-    _pol = d["polarization"]
-    smat = M.alloy(sub["material"], float(sub.get("x") or 0), float(sub.get("y") or 0), T,
-                   pol_set=_pol.get("set") if _pol.get("set") in M.POL_SETS else "romanov")
     theta = float(d["orientation"].get("theta", 0.0))
     pol = d["polarization"]
+    pol_set = M.resolve_pol_set(pol.get("set"), theta)
+    smat = M.alloy(sub["material"], float(sub.get("x") or 0), float(sub.get("y") or 0), T, pol_set=pol_set)
     pscale = float(pol.get("scale", 1.0))
     use_sp = bool(pol.get("spontaneous", True))
     use_pz = bool(pol.get("piezo", True))
     band_strain = bool(pol.get("band_strain", True))
     offsets = "vm2003" if pol.get("offsets") == "vm2003" else "70:30"
-    pol_set = pol.get("set") if pol.get("set") in M.POL_SETS else "romanov"
     mf = float(d["mesh"].get("factor", 1.0)) or 1.0
 
     cells = []          # (x_center, h, layer_index, material dict, strained info)

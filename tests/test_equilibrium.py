@@ -336,3 +336,17 @@ def test_karpov2007_set():
     n = M.alloy("InN", pol_set="karpov2007")
     assert lam(m) == pytest.approx(0.7 * lam(g) + 0.3 * lam(n))
     assert m["a"] == pytest.approx(0.7 * 3.188 + 0.3 * 3.540)
+
+
+def test_dreyer2016_set():
+    """Dreyer et al. PRX 2016: improper e31, H-reference Psp; auto picks Dreyer for c-plane, Prodhomme tilted."""
+    g = M.alloy("GaN", pol_set="dreyer2016")
+    assert g["e31"] == pytest.approx(-1.863) and g["Psp"] == pytest.approx(-0.035)
+    # Psp differences equal Table I differences corrected to the experimental lattice via Eq. (18)
+    a = M.alloy("AlN", pol_set="dreyer2016")
+    corr = lambda n, aH, cH, e31, e33: 2 * (M.WZ[n]["a"] - aH) / aH * e31 + (M.WZ[n]["c"] - cH) / cH * e33
+    exp = (1.351 + corr("AlN", 3.099, 4.959, -2.027, 1.569)) - (1.312 + corr("GaN", 3.205, 5.200, -1.863, 1.020))
+    assert a["Psp"] - g["Psp"] == pytest.approx(exp)
+    assert M.resolve_pol_set("auto", 0) == "dreyer2016"
+    assert M.resolve_pol_set("auto", 62.0) == "prodhomme2013"
+    assert M.resolve_pol_set("bogus", 0) == "romanov"

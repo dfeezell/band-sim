@@ -74,7 +74,44 @@ POL_SETS = {
                 "InN": dict(a=3.540, C11=225, C12=110, C13=95, C33=200, C44=45,
                             e33=0.43, e31=-0.22, e15=-0.22, Psp=-0.032)},
         bow={}, lambda_linear=True),
+    # C. E. Dreyer, A. Janotti, C. G. Van de Walle and D. Vanderbilt, PRX 6, 021038 (2016): HSE, spontaneous
+    # polarization referred to the layered hexagonal structure (Table I) used with the IMPROPER e31 (Table II),
+    # Eqs. (16) and (18); e33 proper = improper; alloys linear; elastic constants from VM2003 (their Ref. 29).
+    # Psp_H is a property of each binary at its own HSE lattice constants (their Table S2), and the
+    # interface-charge cancellation the paper relies on needs strains measured in that same geometry. Here the
+    # strains come from the experimental lattice constants, so each Psp_H is first carried from the HSE to the
+    # experimental lattice with Eq. (18) itself: Psp += 2 e1 e31_imp + e3 e33 (see _dreyer_psp).
+    # Only Psp differences matter at interfaces, so all Psp are then shifted by one constant that puts GaN at
+    # its usual value (-0.035, ZB reference); this keeps free-surface charges on the familiar scale.
+    # e15 is not given there (c-plane paper): the Prodhomme 2013 proper values are used, without an improper
+    # shear correction, so tilted orientations with this set are approximate.
+    "dreyer2016": dict(
+        binary={"AlN": dict(Psp=1.351, e31=-2.027, e33=1.569, e15=-0.35,
+                            C11=396, C12=137, C13=108, C33=373, C44=116),
+                "GaN": dict(Psp=1.312, e31=-1.863, e33=1.020, e15=-0.31,
+                            C11=390, C12=145, C13=106, C33=398, C44=105),
+                "InN": dict(Psp=1.026, e31=-1.63, e33=1.238, e15=-0.43,
+                            C11=223, C12=115, C13=92, C33=224, C44=48)},
+        bow={}),
 }
+_DREYER_HSE_AC = {"GaN": (3.205, 5.200), "AlN": (3.099, 4.959), "InN": (3.587, 5.762)}
+
+
+def _dreyer_psp():
+    b = POL_SETS["dreyer2016"]["binary"]
+    for n, (a, c) in _DREYER_HSE_AC.items():
+        e1, e3 = (WZ[n]["a"] - a) / a, (WZ[n]["c"] - c) / c
+        b[n]["Psp"] += 2 * e1 * b[n]["e31"] + e3 * b[n]["e33"]
+    shift = b["GaN"]["Psp"] + 0.035
+    for n in b:
+        b[n]["Psp"] -= shift
+
+
+def resolve_pol_set(name, theta):
+    """'auto': Dreyer 2016 for c-plane (theta 0 or 180), Prodhomme 2013 for tilted growth."""
+    if name == "auto":
+        return "dreyer2016" if min(abs(theta), abs(180 - theta)) < 1e-6 else "prodhomme2013"
+    return name if name in POL_SETS else "romanov"
 
 
 def _binary_fractions(key, x, y):
@@ -176,6 +213,7 @@ WZ = {
                 Ed=10.0, Ea=70.0,
                 a1=-3.5, a2=-3.5, D1=-3.7, D2=4.5, D3=8.2, D4=-4.1, D5=-4.0, D6=-5.5, dcr=0.040, dso=0.005),
 }
+_dreyer_psp()
 WZ_BOW = {
     frozenset(("AlN", "GaN")): 0.8,
     frozenset(("InN", "GaN")): 1.4,
