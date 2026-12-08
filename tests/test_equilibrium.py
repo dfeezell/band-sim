@@ -531,10 +531,10 @@ def test_sige_on_si_compressive():
     assert m["strain"]["exx"] < 0 < m["strain"]["ezz"]
     assert v["Δ4"] < v["Δ2"]                       # compressive: in-plane valleys lowest
     assert h["hh"] > h["lh"]                       # compressive: heavy hole on top
-    assert 0.15 < m["Ev"] - si["Ev"] < 0.25        # People-Bean / Rieger-Vogl about 0.2 eV
+    assert 0.17 < m["Ev"] - si["Ev"] < 0.25        # People-Bean / Rieger-Vogl about 0.2 eV
     assert abs(m["Ec"] - si["Ec"]) < 0.08          # nearly flat conduction band (type II, small)
     g, _ = _iv_layer("Ge", 0, "Si", 0)
-    assert 0.6 < g["Ev"] - si["Ev"] < 0.8          # strained Ge on Si: about 0.74 eV
+    assert 0.70 < g["Ev"] - si["Ev"] < 0.78        # strained Ge on Si: about 0.74 eV (People and Bean)
     off, _ = _iv_layer("SiGe", 0.3, "Si", 0, iv=False)
     assert off["strain"] is None
 
@@ -544,7 +544,8 @@ def test_strained_si_on_relaxed_sige_tensile():
     v = {q["name"]: q["E"] for q in m["valleys"]}
     h = {q["name"]: q["E"] for q in m["holes"]}
     assert v["Δ2"] < v["Δ4"] and h["lh"] > h["hh"]
-    assert 0.12 < sg["Ec"] - m["Ec"] < 0.20        # electron well in Si, ~0.17 eV (HSE, arXiv:2603.13219)
+    assert 0.15 < sg["Ec"] - m["Ec"] < 0.19        # electron well in Si, ~0.17 eV (HSE, arXiv:2603.13219)
+    assert 0.03 < sg["Ev"] - m["Ev"] < 0.08        # valence offset ~0.06 eV (same source)
     # hole DOS kept equal to unstrained Si's when the band splits
     assert abs(m["holes"][0]["m"] ** 1.5 + m["holes"][1]["m"] ** 1.5 - 1.15 ** 1.5) < 1e-9
 

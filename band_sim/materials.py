@@ -251,7 +251,9 @@ SI = dict(a=5.431, Eg0=1.170, alpha=0.473e-3, beta=636, mX=1.09, mh=1.15, eps=11
           Ed=45.0, Ea=45.0)
 
 # Group IV: valley gaps (Varshni, eV), DOS masses, VBO on the absolute scale. Si: Thurmond (1975), Green (1990);
-# Si L and Gamma edges taken as T-independent (2.0 and 3.4 eV). Ge: Thurmond (1975), electron affinity 4.0 eV.
+# Si L and Gamma edges taken as T-independent (2.0 and 3.4 eV). Ge: Thurmond (1975). Relaxed Ge valence band 0.60 eV
+# above Si (model-solid, Van de Walle PRB 39, 1871 (1989): Ev,av offset plus the spin-orbit difference; Danny 2026-12-08),
+# which puts the Ge electron affinity near 3.9 eV (measured 4.0-4.13).
 # SiGe: valley gaps, masses and offsets interpolated linearly (crossover from X to L near x = 0.85, as in
 # Weber and Alonso, PRB 40, 5683 (1989)); no strain.
 IV = {
@@ -259,7 +261,7 @@ IV = {
                mhh=0.54, mlh=0.15, mh_dos=1.15, eps=11.7, VBO=-0.476, Ed=45.0, Ea=45.0, me_qw=0.916, mhh_z=0.29, mlh_z=0.20),
     "Ge": dict(a=5.658, X=(0.931, 0.4774e-3, 235), L=(0.7437, 0.4774e-3, 235), G=(0.8893, 0.6842e-3, 398),
                mX=_mv(1.35, 0.29, 6), mL=_mv(1.59, 0.0815, 4), mG=0.038, mhh=0.28, mlh=0.044, mh_dos=0.29,
-               eps=16.2, VBO=VACUUM_VM - 4.0 - 0.662, Ed=12.0, Ea=11.0, me_qw=1.59, mhh_z=0.20, mlh_z=0.046),
+               eps=16.2, VBO=-0.476 + 0.60, Ed=12.0, Ea=11.0, me_qw=1.59, mhh_z=0.20, mlh_z=0.046),
 }
 # Strain (pseudomorphic (001) growth). Elastic constants (GPa): Si 165.8/63.9, Ge 128.5/48.3 (Landolt-Boernstein).
 # Deformation potentials (eV) from C. G. Van de Walle, PRB 39, 1871 (1989), Table I (model-solid theory, Van de Walle and

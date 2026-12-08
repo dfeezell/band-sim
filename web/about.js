@@ -119,10 +119,10 @@ growth axis), shifted by (Ξ<sub>d</sub> + Ξ<sub>u</sub>/3)tr(ε) + ⅔Ξ<sub>u
 Parameters (eV), Si / Ge: a<sub>v</sub> 2.46 / 1.24, b −2.35 / −2.86, Ξ<sub>d</sub> + Ξ<sub>u</sub>/3 (Δ) 4.18 / 2.55, Ξ<sub>u</sub>(Δ)
 9.16 / 9.42, Ξ<sub>d</sub> + Ξ<sub>u</sub>/3 (L) −0.66 / −1.54, Δ<sub>0</sub> 0.044 / 0.29; Γ uses a gap deformation potential of −9.1 eV.
 Valley and hole masses are not changed by strain (the DOS of each split group is kept), so strain-enhanced mobility and the
-strain-induced change of the hole masses are not included. Results: compressive Si<sub>0.7</sub>Ge<sub>0.3</sub> on Si gives ΔE<sub>v</sub>
-≈ 0.18 eV with Δ4 lowest; tensile Si on relaxed Si<sub>0.7</sub>Ge<sub>0.3</sub> gives ΔE<sub>c</sub> ≈ 0.14 eV (Δ2 lowest), close to recent
-hybrid-functional values (0.17 eV). The relaxed Si/Ge valence offset (0.51 eV, from the electron affinities 4.05 and 4.0 eV) is a little
-smaller than the model-solid value of about 0.6 eV, which makes these offsets 0.03 to 0.1 eV low.</li>
+strain-induced change of the hole masses are not included. The relaxed Ge valence band sits 0.60 eV above Si's (model-solid value; this puts the Ge electron affinity at 3.9 eV, a
+little below the measured 4.0 to 4.13 eV). Results: compressive Si<sub>0.7</sub>Ge<sub>0.3</sub> on Si gives ΔE<sub>v</sub> ≈ 0.20 eV with
+Δ4 lowest; strained Ge on Si gives ΔE<sub>v</sub> = 0.74 eV (People and Bean); tensile Si on relaxed Si<sub>0.7</sub>Ge<sub>0.3</sub> gives
+ΔE<sub>c</sub> = 0.17 eV and ΔE<sub>v</sub> = 0.05 eV (Δ2 lowest), matching recent hybrid-functional results (0.170 and 0.058 eV).</li>
 <li><b>Wurtzite, any orientation:</b> following Romanov et al., J. Appl. Phys. 100, 023522 (2006), the in-plane strain components
 equal the misfit with the template and the three out-of-plane components relax so that the free surface carries no traction. This gives
 the full strain tensor, including the shear strain of semipolar layers.</li>
