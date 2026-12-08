@@ -579,7 +579,7 @@ function plotBands() {
   }
   if (showF) {
     const ft = [{ x: F.x.map((v) => v * sc), y: F.E.map((v) => v / 1000), name: "Field", line: { color: "#2b8a3e", width: 1.8 }, hovertemplate: "%{y:.3f} MV/cm" }];
-    const fl = baseLayout("Field (MV/cm)", um);
+    const fl = baseLayout("Field (MV/cm), + toward substrate", um);
     fl.yaxis.zeroline = true; fl.yaxis.zerolinecolor = "#ced4da";
     fl.showlegend = false;
     if (lay.xaxis.range) fl.xaxis.range = lay.xaxis.range;

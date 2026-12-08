@@ -380,3 +380,26 @@ def test_input_validation_and_warnings():
     r = solve(dict(top_contact=dict(type="schottky", barrier=5.0),
                    stack=[dict(material="GaN", thickness=300, doping_type="n", doping=1e17)]))
     assert any("Schottky barrier" in w for w in r["warnings"])
+
+
+def test_gauss_law_at_interface():
+    """eps2 E2 - eps1 E1 = sigma (x toward the substrate) across a charged insulator/insulator interface."""
+    sig = 5e12
+    d = dict(substrate=dict(material="Si"), top_contact=dict(type="gate", workfunction=4.1, voltage=1.0),
+             bottom_contact=dict(type="schottky", barrier=2.0),
+             stack=[dict(material="SiO2", thickness=10), dict(material="HfO2", thickness=20, sheet_charge=sig)])
+    r = solve(d)
+    x = np.array(r["field"]["x"]); E = np.array(r["field"]["E"]) * 1e5
+    e1, e2 = r["layers"][0]["eps"], r["layers"][1]["eps"]
+    E1 = E[(x > 1) & (x < 9)].mean(); E2 = E[(x > 11) & (x < 29)].mean()
+    assert (e2 * E2 - e1 * E1) * EPS0 == pytest.approx(sig * Q * 1e4, rel=1e-6)
+    i = np.nonzero(np.diff(x) == 0)[0][0]               # one-sided values at the interface
+    assert E[i + 1] / E[i] == pytest.approx(e1 / e2, rel=1e-9) or abs(E[i]) < 1
+
+
+def test_mass_action_and_builtin_voltage():
+    r = solve(json.load(open("examples/si_pn_junction.band.json")))
+    b = r["bands"]; n = np.array(b["n"]); p = np.array(b["p"]); Ec = np.array(b["Ec"])
+    ni2 = (n * p).max()
+    assert (n * p).min() / ni2 > 0.999
+    assert Ec[0] - Ec[-1] == pytest.approx(KB_EV * 300 * np.log(1e17 * 1e17 / ni2), abs=0.005)

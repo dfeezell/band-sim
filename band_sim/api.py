@@ -14,7 +14,7 @@ from .structure import build, with_defaults
 from .materials import VACUUM_VM
 from .poisson import solve
 
-VERSION = "0.2.19"
+VERSION = "0.2.20"
 
 
 def _clean(v):
@@ -134,7 +134,18 @@ def equilibrium(design):
     E_face[1:-1] = -(phi[1:] - phi[:-1]) / ((st["x"][1:] - st["x"][:-1]) * 1e-9)
     E_face[0] = -(phi[0] - fphi[0]) / (0.5 * st["h"][0] * 1e-9) if r["phiT"] is not None else 0.0
     E_face[-1] = -(fphi[-1] - phi[-1]) / (0.5 * st["h"][-1] * 1e-9) if r["phiB"] is not None else 0.0
-    field = dict(x=xf, E=E_face * 1e-5)      # V/m -> kV/cm
+    # For the plot, the field is reported from the displacement D = eps E on each face, so that at a
+    # heterointerface (dielectric step) both one-sided values D/eps_above and D/eps_below are shown.
+    D_int = r["gf"] * (phi[:-1] - phi[1:])                 # C/m^2 on interior faces
+    epsc = st["eps"] * EPS0
+    FX, FE = [xf[0]], [E_face[0]]
+    for k in range(len(D_int)):
+        if st["layer"][k] != st["layer"][k + 1]:
+            FX += [xf[k + 1], xf[k + 1]]; FE += [D_int[k] / epsc[k], D_int[k] / epsc[k + 1]]
+        else:
+            FX.append(xf[k + 1]); FE.append(E_face[k + 1])
+    FX.append(xf[-1]); FE.append(E_face[-1])
+    field = dict(x=np.array(FX), E=np.array(FE) * 1e-5)      # V/m -> kV/cm
 
     # per-layer table
     layers = []
@@ -167,7 +178,7 @@ def equilibrium(design):
     Ec_all = st["Ec"].min(axis=0) - phi
     summary = dict(
         converged=r["converged"], iterations=r["iterations"], cells=len(phi), total_thickness=st["total"],
-        max_field=float(np.max(np.abs(E_face)) * 1e-5),
+        max_field=float(np.max(np.abs(field["E"]))),
         ns_total=float(np.sum(r["n"] * st["h"] * 1e-9) * 1e-4),
         ps_total=float(np.sum(r["p"] * st["h"] * 1e-9) * 1e-4),
         potential_drop=float(fphi[0] - fphi[-1]),
@@ -216,6 +227,17 @@ def equilibrium(design):
         if Eox > 10:
             warnings.append(f"The field in the insulator reaches {Eox:.0f} MV/cm, beyond typical dielectric breakdown "
                             "(about 10 MV/cm for SiO2).")
+    sa = M.alloy(dd["substrate"]["material"], float(dd["substrate"].get("x") or 0), float(dd["substrate"].get("y") or 0), st["T"])
+    if any(L["mid"]["crystal"] == "dia" and sa.get("a") and abs(L["mid"]["a"] - sa["a"]) / sa["a"] > 1e-3
+           for L in st["layers"]):
+        warnings.append("Si/Ge/SiGe layers are treated as unstrained (relaxed): strain shifts of their band edges "
+                        "are not included yet, so a pseudomorphic SiGe layer on Si is not modeled exactly.")
+    big = [L["label"] for L in st["layers"] if L["mid"].get("strain")
+           and max(abs(v) for v in L["mid"]["strain"].values() if v is not None) > 0.04]
+    if big:
+        warnings.append("Coherent strain above 4 % in: " + ", ".join(big[:4]) + (" …" if len(big) > 4 else "")
+                        + ". Linear elasticity and pseudomorphic growth are doubtful there; real layers this "
+                        "mismatched relax unless very thin (set a relaxation %).")
     subst = dd["substrate"]
     if any(m["crystal"] not in (M.crystal_of(subst["material"]), "amorph") for m in st["mats"]):
         warnings.append("Some layers are a different crystal type from the substrate: they are treated as relaxed.")
