@@ -14,8 +14,7 @@ Sources
   Nitride heterojunction offsets use the common rule dEc : dEv = 70 : 30 (NITRIDE_CB_FRACTION).
   Strain shifts of the nitride band edges: VM2003 interband deformation potentials a1 = acz - D1,
   a2 = act - D2, valence-band D1..D6, crystal-field and spin-orbit splittings (GaN and InN values
-  cross-checked against the nextnano wurtzite database, which quotes VM2003; AlN from VM2003, which
-  takes them from Shimada et al. -- TO VERIFY against the VM2003 table). The valence-band edges come
+  all from VM2003 Table I (checked against the paper; AlN D1..D6 there are Shimada et al.'s). The valence-band edges come
   from the 6x6 strain Hamiltonian of S. L. Chuang and C. S. Chang, PRB 54, 2491 (1996), at k = 0.
 * Silicon: Green, J. Appl. Phys. 67, 2944 (1990) effective masses for Nc, Nv at 300 K;
   Varshni coefficients from Thurmond (1975).

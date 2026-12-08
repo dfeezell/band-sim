@@ -76,8 +76,7 @@ the full strain tensor, including the shear strain of semipolar layers.</li>
 <li><b>Wurtzite band-edge shifts</b> (toolbar <i>Strain shifts</i>, on by default): ΔE<sub>c</sub> = a<sub>cz</sub>ε<sub>zz</sub> + a<sub>ct</sub>(ε<sub>xx</sub>+ε<sub>yy</sub>)
 with a<sub>cz</sub> = a<sub>1</sub>+D<sub>1</sub>, a<sub>ct</sub> = a<sub>2</sub>+D<sub>2</sub>; the valence-band edges are the eigenvalues of the 6×6 strain Hamiltonian of
 Chuang and Chang, PRB 54, 2491 (1996), at k = 0 with crystal-field and spin-orbit splitting, using the full strain tensor (so semipolar shear is included).
-Deformation potentials and splittings from Vurgaftman and Meyer, J. Appl. Phys. 94, 3675 (2003), interpolated linearly in alloys.
-The AlN values are still being checked against that paper's table.</li>
+Deformation potentials and splittings from Vurgaftman and Meyer, J. Appl. Phys. 94, 3675 (2003), interpolated linearly in alloys.</li>
 </ul>
 <h3>Polarization (III-nitrides)</h3>
 <p>The growth direction makes an angle θ with [0001]: θ = 0° is Ga-polar c-plane, 180° is N-polar, 90° is nonpolar (m- or a-plane),
