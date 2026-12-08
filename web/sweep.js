@@ -75,6 +75,8 @@ function swOutputs(rows) {
   return O;
 }
 
+/** 2.4552e14 -> "2.455×10<sup>14</sup>" */
+function swPow(v) { const e = Math.floor(Math.log10(Math.abs(v))); return `${+(v / Math.pow(10, e)).toPrecision(4)}×10<sup>${e}</sup>`; }
 const swSub = (t) => esc(t).replace(/_([A-Za-z]+)/g, "<sub>$1</sub>");   // axis titles
 const swTxt = (t) => t.replace(/_/g, "");                                  // menus and CSV
 
@@ -151,20 +153,42 @@ function swPlot() {
   sel.value = O.some((o) => o[0] === keep) ? keep : (O.find((o) => o[0] === "C") ? "C" : O[0][0]);
   const o = O.find((q) => q[0] === sel.value);
   const { p, vals, rows } = SW.data;
-  const y = swSeries(o);
+  const yRaw = swSeries(o);
   const ok = rows.map((r) => r && r.summary.converged);
-  const tr = [{ x: vals, y, mode: "lines+markers", name: o[1], line: { color: "#1f5fae", width: 2 }, marker: { size: 6, color: "#1f5fae" },
-    hovertemplate: `${swSub(p.label)} = %{x:.4g}<br>%{y:.4g} ${o[2]}<extra></extra>` }];
+  // y display: absolute values with the power of ten moved into the title, or the relative change from the design
+  // point when the quantity barely changes (otherwise every tick needs five or more significant digits)
+  const fin = yRaw.filter((v) => v !== null && isFinite(v));
+  const ymax = Math.max(...fin.map(Math.abs)), span = Math.max(...fin) - Math.min(...fin);
+  const mode = $("#sw-ymode").value;
+  const wantRel = mode === "rel" || (mode === "auto" && fin.length > 1 && ymax > 0 && span / ymax < 0.02);
+  let y = yRaw, ytitle = `${swSub(o[1])} (${esc(o[2])})`, hoverY = `%{customdata:.4g} ${o[2]}`;
+  const ylogWanted = $("#sw-ylog").checked && yRaw.some((v) => v > 0);
+  if (wantRel && !ylogWanted) {
+    let iRef = 0, best = Infinity;
+    vals.forEach((v, i) => { const d = Math.abs((p.log ? Math.log10(v) - Math.log10(p.cur || v) : v - p.cur)); if (yRaw[i] !== null && d < best) { best = d; iRef = i; } });
+    const ref = yRaw[iRef];
+    if (ref) {
+      y = yRaw.map((v) => (v === null ? null : 100 * (v - ref) / Math.abs(ref)));
+      const refTxt = Math.abs(ref) >= 1e4 || Math.abs(ref) < 1e-2 ? swPow(ref) : String(+ref.toPrecision(4));
+      ytitle = `${swSub(o[1])}: change from ${refTxt} ${esc(o[2])} (%)`;
+    }
+  } else if (!ylogWanted && ymax > 0 && (ymax >= 1e4 || ymax < 1e-2)) {
+    const e = Math.floor(Math.log10(ymax));
+    y = yRaw.map((v) => (v === null ? null : v / Math.pow(10, e)));
+    ytitle = `${swSub(o[1])} (10<sup>${e}</sup> ${esc(o[2])})`;
+  }
+  const tr = [{ x: vals, y, customdata: yRaw, mode: "lines+markers", name: o[1], line: { color: "#1f5fae", width: 2 }, marker: { size: 6, color: "#1f5fae" },
+    hovertemplate: `${swSub(p.label)} = %{x:.4g}<br>${hoverY}<extra></extra>` }];
   const bx = [], by = [];
   vals.forEach((v, i) => { if (!ok[i]) { bx.push(v); by.push(y[i] ?? 0); } });
   if (bx.length) tr.push({ x: bx, y: by, mode: "markers", name: "not converged", marker: { symbol: "x", size: 10, color: "#c92a2a" }, hoverinfo: "skip" });
-  const ylog = $("#sw-ylog").checked && y.some((v) => v > 0);
+  const ylog = ylogWanted;
   const lay = {
     margin: { l: 80, r: 18, t: 12, b: 50 }, hovermode: "closest", showlegend: bx.length > 0,
     legend: { x: 0.01, xanchor: "left", y: 0.99, bgcolor: "rgba(255,255,255,0.8)" },
     font: { family: "Inter, system-ui, sans-serif", size: 12 },
     xaxis: { ...AX, title: { text: `${swSub(p.label)}${p.unit ? " (" + esc(p.unit) + ")" : ""}`, standoff: 6 }, type: p.log ? "log" : "linear", exponentformat: "power" },
-    yaxis: { ...AX, title: { text: `${swSub(o[1])} (${esc(o[2])})`, standoff: 6 }, type: ylog ? "log" : "linear", exponentformat: "power", zeroline: !ylog, zerolinecolor: "#ced4da" },
+    yaxis: { ...AX, title: { text: ytitle, standoff: 6 }, type: ylog ? "log" : "linear", exponentformat: "power", zeroline: !ylog, zerolinecolor: "#ced4da" },
     shapes: [{ type: "line", xref: "x", yref: "paper", x0: p.cur, x1: p.cur, y0: 0, y1: 1, line: { color: "#868e96", width: 1, dash: "dot" } }],
     annotations: [{ x: p.cur, y: 1, xref: "x", yref: "paper", yanchor: "bottom", showarrow: false, text: "design", font: { size: 10, color: "#868e96" } }],
   };
@@ -207,5 +231,6 @@ function initSweepTab() {
   $("#sw-run").addEventListener("click", swRun);
   $("#sw-out").addEventListener("change", swPlot);
   $("#sw-ylog").addEventListener("change", swPlot);
+  $("#sw-ymode").addEventListener("change", swPlot);
   addPlotBar($("#plot-sweep"), csvSweep);
 }

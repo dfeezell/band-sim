@@ -8,7 +8,7 @@
 <meta name="description" content="Browser-based 1D semiconductor band diagram simulator: heterostructures, pn junctions, quantum wells, III-nitride polarization at any orientation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="web/app.css?v=0.2.31">
+<link rel="stylesheet" href="web/app.css?v=0.2.32">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 </head>
@@ -157,6 +157,7 @@
       </div>
       <div class="plot-opts">
         <label>Plot <select id="sw-out" style="max-width:380px"></select></label>
+        <label title="Auto: the actual values, or the percent change from the design point when the result changes by less than 2 % over the sweep">y axis <select id="sw-ymode"><option value="auto">Auto</option><option value="abs">Values</option><option value="rel">Change from design (%)</option></select></label>
         <label><input type="checkbox" id="sw-ylog"> log y</label>
         <span class="hint">Each point is a full equilibrium solve. Click a point to load that value into the design.</span>
       </div>
@@ -185,10 +186,10 @@
 <div class="loading" id="loading"><div class="spinner"></div><div id="loading-msg">Loading the Python engine (about 10 s the first time)…</div></div>
 <div class="toast" id="toast"></div>
 
-<script src="web/about.js?v=0.2.31"></script>
-<script src="web/stackviz.js?v=0.2.31"></script>
-<script src="web/editor.js?v=0.2.31"></script>
-<script src="web/sweep.js?v=0.2.31"></script>
-<script src="web/app.js?v=0.2.31"></script>
+<script src="web/about.js?v=0.2.32"></script>
+<script src="web/stackviz.js?v=0.2.32"></script>
+<script src="web/editor.js?v=0.2.32"></script>
+<script src="web/sweep.js?v=0.2.32"></script>
+<script src="web/app.js?v=0.2.32"></script>
 </body>
 </html>
