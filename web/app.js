@@ -191,6 +191,7 @@ function initToolbar() {
   g("#g-pscale", (el) => (S.design.polarization.scale = Math.max(0, +el.value || 0) / 100));
   g("#g-bstrain", (el) => (S.design.polarization.band_strain = el.checked));
   g("#g-offsets", (el) => (S.design.polarization.offsets = el.value));
+  g("#g-polset", (el) => (S.design.polarization.set = el.value));
   g("#g-top", (el) => (S.design.top_contact.type = el.value));
   g("#g-barrier", (el) => (S.design.top_contact.barrier = +el.value || 0));
   g("#g-bot", (el) => (S.design.bottom_contact.type = el.value));
@@ -229,6 +230,7 @@ function syncToolbar() {
   $("#g-pscale").value = Math.round((d.polarization.scale ?? 1) * 100);
   $("#g-bstrain").checked = d.polarization.band_strain !== false;
   $("#g-offsets").value = d.polarization.offsets === "vm2003" ? "vm2003" : "70:30";
+  $("#g-polset").value = ["prodhomme2013", "ambacher2021"].includes(d.polarization.set) ? d.polarization.set : "romanov";
   $("#g-top").value = d.top_contact.type;
   $("#g-barrier").value = d.top_contact.barrier ?? 1.0;
   $("#g-barrier-w").style.display = d.top_contact.type === "schottky" ? "" : "none";

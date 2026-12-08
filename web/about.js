@@ -95,6 +95,10 @@ near θ ≈ 45°, as in Romanov et al.</p>
 <tr><td>In<sub>1−x</sub>Ga<sub>x</sub>As<sub>y</sub>P<sub>1−y</sub>, Al<sub>x</sub>Ga<sub>y</sub>In<sub>1−x−y</sub>As</td><td>Interpolated from the ternaries with the quaternary formulas of the same paper</td><td>ditto</td></tr>
 <tr><td>GaN, AlN, InN, AlGaN, InGaN, AlInN, AlInGaN</td><td>Gaps (Varshni) and bowing 0.8 / 1.4 / 2.5 eV</td><td>Vurgaftman and Meyer, J. Appl. Phys. 94, 3675 (2003)</td></tr>
 <tr><td></td><td>Lattice, elastic, piezoelectric constants; P<sub>sp</sub></td><td>Romanov et al. (2006), with P<sub>sp</sub> from Bernardini, Fiorentini and Vanderbilt, PRB 56, R10024 (1997)</td></tr>
+<tr><td></td><td>Polarization constants (toolbar selector next to <i>Pol.</i>): <b>Romanov 2006</b> (default; e<sub>31</sub>, e<sub>33</sub>, e<sub>15</sub> from Romanov et al., P<sub>sp</sub> from Bernardini et al. 1997, linear in alloys);
+<b>Prodhomme 2013</b> (proper first-order coefficients and P<sub>sp</sub> from LDA, with composition bowing of e<sub>15</sub>, e<sub>31</sub>, e<sub>33</sub>; second-order strain terms not included);
+<b>Ambacher 2021</b> (e<sub>31</sub>, e<sub>33</sub> and bowed P<sub>sp</sub> for AlGaN and InAlN; InGaN linear between its end points; e<sub>15</sub> taken from Prodhomme 2013)</td>
+<td>Prodhomme, Beya-Wakata and Bester, PRB 88, 121304(R) (2013); Ambacher et al., J. Appl. Phys. 129, 204501 (2021)</td></tr>
 <tr><td></td><td>Band offsets (toolbar <i>Offsets</i>): ΔE<sub>c</sub> : ΔE<sub>v</sub> = 70 : 30 (default), or absolute valence-band energies GaN −2.64, AlN −3.44, InN −2.34 eV interpolated linearly (InN/GaN ≈ 89 : 11, AlN/GaN ≈ 71 : 29)</td><td>common practice; Vurgaftman and Meyer, J. Appl. Phys. 94, 3675 (2003), Table II</td></tr>
 <tr><td>GaSb, AlSb, InSb, InGaSb, AlGaSb, AlInSb, InAsSb, GaAsSb, AlAsSb, AlGaAsSb, InGaAsSb</td><td>As for the other III-Vs</td><td>Vurgaftman, Meyer and Ram-Mohan (2001)</td></tr>
 <tr><td>Si, Ge, Si<sub>1−x</sub>Ge<sub>x</sub></td><td>X, L and Γ valleys (Varshni), DOS masses; electron affinities 4.05 and 4.0 eV; SiGe interpolated linearly

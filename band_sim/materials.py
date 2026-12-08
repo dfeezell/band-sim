@@ -29,6 +29,48 @@ NITRIDE_CB_FRACTION = 0.70
 # i.e. VBO relative to GaN, interpolated linearly in the binary fractions (no VBO bowing, as VM2003).
 VM2003_VBO_REL = {"GaN": 0.0, "AlN": -0.80, "InN": 0.30}
 
+# --------------------------------------------------------------------------- polarization constant sets
+# "romanov": the WZ table above (Romanov et al. 2006; Psp from Bernardini et al. 1997), linear in alloys.
+# Alternative sets: binary values plus pair bowing X(x) = x X_A + (1-x) X_B + x(1-x) b_AB.
+POL_SETS = {
+    # P.-Y. Prodhomme, A. Beya-Wakata and G. Bester, PRB 88, 121304(R) (2013): proper first-order e's and
+    # Psp (Table II, LDA) and composition bowing of e15, e31, e33 (Table III). Psp linear.
+    "prodhomme2013": dict(
+        binary={"AlN": dict(e15=-0.35, e31=-0.67, e33=1.67, Psp=-0.095),
+                "GaN": dict(e15=-0.31, e31=-0.44, e33=0.75, Psp=-0.027),
+                "InN": dict(e15=-0.43, e31=-0.59, e33=1.14, Psp=-0.035)},
+        bow={frozenset(("GaN", "AlN")): dict(e15=-0.032, e31=0.106, e33=-0.671),
+             frozenset(("GaN", "InN")): dict(e15=-0.275, e31=0.222, e33=-0.550),
+             frozenset(("InN", "AlN")): dict(e15=-0.305, e31=0.540, e33=-2.178)}),
+    # O. Ambacher et al., J. Appl. Phys. 129, 204501 (2021): e31, e33 linear (eqs. 17c-f), Psp with bowing
+    # (eqs. 19a-b). InGaN is not covered there: linear between the GaN and InN end points. e15 is not
+    # given (c-plane paper); Prodhomme 2013 values are used for it.
+    "ambacher2021": dict(
+        binary={"AlN": dict(e15=-0.35, e31=-0.593, e33=1.471, Psp=-0.090),
+                "GaN": dict(e15=-0.31, e31=-0.340, e33=0.670, Psp=-0.034),
+                "InN": dict(e15=-0.43, e31=-0.410, e33=0.810, Psp=-0.042)},
+        bow={frozenset(("GaN", "AlN")): dict(Psp=0.019),
+             frozenset(("InN", "AlN")): dict(Psp=0.071)}),
+}
+
+
+def _binary_fractions(key, x, y):
+    return {"AlGaN": {"AlN": x, "GaN": 1 - x}, "InGaN": {"InN": x, "GaN": 1 - x},
+            "AlInN": {"InN": x, "AlN": 1 - x},
+            "AlInGaN": {"AlN": x, "InN": y, "GaN": max(0.0, 1 - x - y)}}.get(key, {key: 1.0})
+
+
+def _apply_pol_set(p, key, x, y, name):
+    st = POL_SETS[name]
+    f = _binary_fractions(key, x, y)
+    for k in ("e15", "e31", "e33", "Psp"):
+        v = sum(st["binary"][b][k] * w for b, w in f.items())
+        names = list(f)
+        for i in range(len(names)):
+            for j in range(i + 1, len(names)):
+                v += f[names[i]] * f[names[j]] * st["bow"].get(frozenset((names[i], names[j])), {}).get(k, 0.0)
+        p[k] = v
+
 # --------------------------------------------------------------------------- zinc-blende binaries (VM2001)
 # Valley DOS masses: m_dos = N^(2/3) (ml mt^2)^(1/3), N = 3 (X), 4 (L).
 def _mv(ml, mt, n):
@@ -339,7 +381,7 @@ def _wz_ternary(A, B, xa, T):
     return out
 
 
-def _wz_params(key, x, y, T, offsets="70:30"):
+def _wz_params(key, x, y, T, offsets="70:30", pol_set="romanov"):
     x = float(np.clip(x, 0, 1)); y = float(np.clip(y, 0, 1))
     if key in WZ:
         p = _wz_binary_T(key, T)
@@ -355,9 +397,10 @@ def _wz_params(key, x, y, T, offsets="70:30"):
     else:
         raise ValueError(f"Unknown material '{key}'")
     eg_gan = _wz_binary_T("GaN", T)["Eg"]
+    if pol_set in POL_SETS:
+        _apply_pol_set(p, key, x, y, pol_set)
     if offsets == "vm2003":
-        f = {"AlGaN": {"AlN": x}, "InGaN": {"InN": x}, "AlInN": {"InN": x, "AlN": 1 - x},
-             "AlInGaN": {"AlN": x, "InN": y}}.get(key, {key: 1.0})
+        f = _binary_fractions(key, x, y)
         p["VBO"] = GAN_VBO + sum(VM2003_VBO_REL[b] * w for b, w in f.items())
     else:
         p["VBO"] = GAN_VBO - (1 - NITRIDE_CB_FRACTION) * (p["Eg"] - eg_gan)
@@ -382,7 +425,7 @@ def _iv_params(key, x, T):
 
 
 # --------------------------------------------------------------------------- public: one alloy
-def alloy(key, x=0.0, y=0.0, T=300.0, nitride_offsets="70:30"):
+def alloy(key, x=0.0, y=0.0, T=300.0, nitride_offsets="70:30", pol_set="romanov"):
     """Unstrained parameters of one material.
 
     Returns a dict with crystal, lattice (a, c), eps, valleys [{name, E, m}], holes [{name, E, m}],
@@ -409,7 +452,7 @@ def alloy(key, x=0.0, y=0.0, T=300.0, nitride_offsets="70:30"):
         out["Ed"] = 6.0
         out["Ea"] = 30.0 if not is_inp_like else 35.0
     elif cr == "wz":
-        p = _wz_params(key, x, y, T, nitride_offsets)
+        p = _wz_params(key, x, y, T, nitride_offsets, pol_set)
         ev = p["VBO"]
         out.update(a=p["a"], c=p["c"], eps=p["eps"],
                    C11=p["C11"], C12=p["C12"], C13=p["C13"], C33=p["C33"], C44=p["C44"],

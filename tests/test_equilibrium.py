@@ -296,3 +296,17 @@ def test_nitride_offset_models():
     assert ingan["Ev"] - gan["Ev"] == pytest.approx(0.06, abs=1e-9)
     r = M.alloy("InGaN", 0.2)
     assert (gan["Eg"] - r["Eg"]) * 0.3 == pytest.approx(r["Ev"] - gan["Ev"], abs=1e-9)
+
+
+def test_polarization_sets():
+    # end points and bowing as tabulated
+    assert M.alloy("GaN", pol_set="ambacher2021")["e31"] == pytest.approx(-0.340)
+    assert M.alloy("AlGaN", 0.5, pol_set="ambacher2021")["Psp"] == pytest.approx(0.5 * -0.090 + 0.5 * -0.034 + 0.25 * 0.019)
+    assert M.alloy("InGaN", 0.5, pol_set="prodhomme2013")["e33"] == pytest.approx(0.5 * 1.14 + 0.5 * 0.75 + 0.25 * -0.550)
+    assert M.alloy("GaN")["e31"] == pytest.approx(-0.49)          # default set unchanged
+    d = json.loads(open("examples/algan_gan_hemt.band.json").read())
+    ns = {}
+    for st in ("romanov", "prodhomme2013", "ambacher2021"):
+        d["polarization"]["set"] = st
+        ns[st] = solve(d)["layers"][1]["ns"]
+    assert ns["ambacher2021"] < ns["romanov"] < ns["prodhomme2013"]
