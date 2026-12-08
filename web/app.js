@@ -221,7 +221,7 @@ function initToolbar() {
     if (b.dataset.tab === "materials") plotMaterial();
     if (b.dataset.tab === "sweep") { swFillParams(); const e = $("#plot-sweep"); if (e.data) Plotly.Plots.resize(e); }
   }));
-  ["#o-carriers", "#o-field", "#o-pot", "#o-rho", "#o-valleys", "#o-vac", "#o-shade", "#o-units"].forEach((id) => $(id).addEventListener("change", plotBands));
+  ["#o-carriers", "#o-field", "#o-pot", "#o-rho", "#o-dep", "#o-valleys", "#o-vac", "#o-shade", "#o-units"].forEach((id) => $(id).addEventListener("change", plotBands));
   ["#o-xmin", "#o-xmax"].forEach((id) => $(id).addEventListener("change", () => {
     const sc = $("#o-units").value === "um" ? 1000 : 1, a = $("#o-xmin").value, b = $("#o-xmax").value;
     S.design.view = { xmin: a === "" ? null : +a * sc, xmax: b === "" ? null : +b * sc };
@@ -569,10 +569,26 @@ function plotBands() {
   syncZoom();
   const rng = viewRange(B, sc);
   // ---- bands
+  const DEP = $("#o-dep").checked && B.depletion && B.depletion.kind ? B.depletion : null;
+  const DS = { dash: "dash", width: 1.6 };
+  const dnote = $("#dep-note");
+  if ($("#o-dep").checked) {
+    const D = B.depletion || {};
+    let t;
+    if (!D.kind) t = esc(D.note || "No depletion-approximation result for this structure.");
+    else if (D.kind === "pn") t = `Depletion approximation (dashed): V<sub>bi</sub> = ${fmt(D.Vbi, 3)} V, x<sub>n</sub> = ${fmt(D.xn, 3)} nm, x<sub>p</sub> = ${fmt(D.xp, 3)} nm, W = ${fmt(D.W, 3)} nm, |E|<sub>max</sub> = ${fmt(D.Emax / 1000, 3)} MV/cm (N<sub>D</sub> = ${sci(D.Nd)}, N<sub>A</sub> = ${sci(D.Na)} cm⁻³).`;
+    else t = `Depletion approximation (dashed): band bending V<sub>bi</sub> = ${fmt(D.Vbi, 3)} V, W = ${fmt(D.W, 3)} nm, |E|<sub>max</sub> = ${fmt(D.Emax / 1000, 3)} MV/cm (N = ${sci(D.N)} cm⁻³).`;
+    if (D.warnings && D.warnings.length) t += " " + D.warnings.map(esc).join(" ");
+    dnote.innerHTML = t; dnote.classList.remove("hidden");
+  } else dnote.classList.add("hidden");
   const tr = [];
   tr.push({ x: xs, y: B.Ec, name: "E<sub>c</sub>", line: { color: "#1f5fae", width: 2.2 }, hovertemplate: "%{y:.3f} eV" });
   tr.push({ x: xs, y: B.Ev, name: "E<sub>v</sub>", line: { color: "#d9480f", width: 2.2 }, hovertemplate: "%{y:.3f} eV" });
   tr.push({ x: [xs[0], xs[xs.length - 1]], y: [0, 0], name: "E<sub>F</sub>", line: { color: "#495057", width: 1.3, dash: "dash" }, hoverinfo: "skip" });
+  if (DEP) {
+    tr.push({ x: xs, y: DEP.Ec, name: "E<sub>c</sub>, depletion approx.", line: { color: "#1f5fae", ...DS }, hovertemplate: "%{y:.3f} eV" });
+    tr.push({ x: xs, y: DEP.Ev, name: "E<sub>v</sub>, depletion approx.", line: { color: "#d9480f", ...DS }, hovertemplate: "%{y:.3f} eV" });
+  }
   if ($("#o-vac").checked) tr.push({ x: xs, y: B.vacuum, name: "E<sub>vac</sub>", line: { color: "#868e96", width: 1.4, dash: "dashdot" }, hovertemplate: "%{y:.3f} eV" });
   if (allV) {
     const vc = ["#1f5fae", "#4dabf7", "#15aabf", "#7048e8"], hc = ["#d9480f", "#f59f00"];
@@ -610,6 +626,12 @@ function plotBands() {
       { x: xs, y: pos(B.Ndp), name: "N<sub>D</sub><sup>+</sup>", line: { color: "#74c0fc", width: 1.2, dash: "dot" }, hovertemplate: "%{y:.3e} cm⁻³" },
       { x: xs, y: pos(B.Nam), name: "N<sub>A</sub><sup>−</sup>", line: { color: "#ffa8a8", width: 1.2, dash: "dot" }, hovertemplate: "%{y:.3e} cm⁻³" },
     ];
+    if (DEP) {
+      // abrupt depletion edges: drop to the bottom of the axis next to each nonzero value
+      const step = (a) => a.map((v, i) => (v > 0 ? v : (a[i - 1] > 0 || a[i + 1] > 0) ? Math.pow(10, ylo) : null));
+      ct.push({ x: xs, y: step(DEP.n), name: "n, depletion approx.", line: { color: "#1f5fae", ...DS }, hovertemplate: "%{y:.3e} cm⁻³" });
+      ct.push({ x: xs, y: step(DEP.p), name: "p, depletion approx.", line: { color: "#d9480f", ...DS }, hovertemplate: "%{y:.3e} cm⁻³" });
+    }
     const cl = baseLayout("Density (cm⁻³)", um);
     let mx = 1; [B.n, B.p, B.Nd, B.Na].forEach((a) => a.forEach((v) => { if (v > mx) mx = v; }));
     cl.yaxis = { ...cl.yaxis, type: "log", exponentformat: "power", range: [ylo, Math.max(20, Math.ceil(Math.log10(mx)) + 0.3)] };
@@ -619,9 +641,10 @@ function plotBands() {
   }
   if (showF) {
     const ft = [{ x: F.x.map((v) => v * sc), y: F.E.map((v) => v / 1000), name: "Field", line: { color: "#2b8a3e", width: 1.8 }, hovertemplate: "%{y:.3f} MV/cm" }];
+    if (DEP) ft.push({ x: DEP.x.map((v) => v * sc), y: DEP.E.map((v) => v / 1000), name: "depletion approx.", line: { color: "#2b8a3e", ...DS }, hovertemplate: "%{y:.3f} MV/cm" });
     const fl = baseLayout("Field (MV/cm), + toward substrate", um);
     fl.yaxis.zeroline = true; fl.yaxis.zerolinecolor = "#ced4da";
-    fl.showlegend = false;
+    fl.showlegend = !!DEP;
     if (lay.xaxis.range) fl.xaxis.range = lay.xaxis.range;
     shadeShapes(fl, sc);
     react("plot-field", ft, fl);
@@ -631,8 +654,9 @@ function plotBands() {
   $("#card-rho").classList.toggle("hidden", !showR);
   if (showP) {
     const pt = [{ x: xs, y: B.phi, name: "φ", line: { color: "#6741d9", width: 1.8 }, hovertemplate: "%{y:.3f} V" }];
+    if (DEP) pt.push({ x: DEP.x.map((v) => v * sc), y: DEP.phi, name: "depletion approx.", line: { color: "#6741d9", ...DS }, hovertemplate: "%{y:.3f} V" });
     const pl = baseLayout("Potential φ (V); E<sub>c</sub> = E<sub>c,0</sub> − qφ", um);
-    pl.showlegend = false;
+    pl.showlegend = !!DEP;
     if (lay.xaxis.range) pl.xaxis.range = lay.xaxis.range;
     shadeShapes(pl, sc);
     react("plot-pot", pt, pl);
@@ -640,6 +664,9 @@ function plotBands() {
   if (showR) {
     const rho = B.x.map((_, i) => (B.p[i] || 0) - (B.n[i] || 0) + (B.Ndp[i] || 0) - (B.Nam[i] || 0));
     const rt = [{ x: xs, y: rho, name: "free + dopants", line: { color: "#0b7285", width: 1.8 }, hovertemplate: "%{y:.3e} q/cm³" }];
+    if (B.Nd.some((v) => v > 0)) rt.push({ x: xs, y: B.Nd, name: "N<sub>D</sub> (dopant profile)", line: { color: "#4dabf7", width: 1.3, dash: "dot" }, hovertemplate: "%{y:.3e} cm⁻³" });
+    if (B.Na.some((v) => v > 0)) rt.push({ x: xs, y: B.Na.map((v) => -v), name: "−N<sub>A</sub> (dopant profile)", line: { color: "#ff8787", width: 1.3, dash: "dot" }, hovertemplate: "%{y:.3e} cm⁻³" });
+    if (DEP) rt.push({ x: DEP.x.map((v) => v * sc), y: DEP.rho, name: "depletion approx.", line: { color: "#0b7285", ...DS }, hovertemplate: "%{y:.3e} q/cm³" });
     if (B.rho_pol && B.rho_pol.some((v) => v)) rt.push({ x: xs, y: B.rho_pol, name: "polarization (graded)", line: { color: "#e8590c", width: 1.4, dash: "dot" }, hovertemplate: "%{y:.3e} q/cm³" });
     const sx = [], sy = [], st = [];
     S.res.interfaces.forEach((f) => { if (Math.abs(f.sigma_cm2) > 1e9) { sx.push(f.x * sc, f.x * sc, null); sy.push(0, f.sigma_cm2, null); st.push("", `${f.above} / ${f.below}: ${f.sigma_cm2.toExponential(2)} q/cm²`, ""); } });

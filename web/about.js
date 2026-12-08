@@ -86,6 +86,19 @@ pinned surface (for GaAs, E<sub>F</sub> pins about 0.7 to 0.8 eV below E<sub>c</
 states). If every state is ionized and the polarization charge is still not balanced, a warning says so: the density is too low to pin
 the surface. The Newton iteration uses a backtracking line search only when surface states are on, because their charge is a steep
 function of the surface potential.</p>
+<h3>Depletion approximation overlay (teaching)</h3>
+<p>The <b>Depletion approx.</b> switch draws the textbook result as dashed lines on every plot (bands, carriers, field, potential,
+space charge), next to the full solution. It applies to the first pn junction in the stack (an n layer next to a p layer) or, if
+there is none, to a Schottky top contact on a doped top layer. The model: inside the depletion region the dopants are fully ionized
+and there are no free carriers (ρ = +qN<sub>D</sub> on the n side, −qN<sub>A</sub> on the p side); outside it the material is neutral; the
+edges are abrupt. Charge neutrality N<sub>D</sub>x<sub>n</sub> = N<sub>A</sub>x<sub>p</sub> and the total band bending fix the widths,
+W = √(2εV<sub>bi</sub>(1/N<sub>A</sub> + 1/N<sub>D</sub>)/q) for a homojunction (one-sided √(2εV<sub>bi</sub>/qN) for a Schottky
+contact), and Poisson's equation is integrated with that box charge. V<sub>bi</sub> is taken from the full solution (the potential
+difference between the two neutral regions; for a nondegenerate homojunction it equals kT ln(N<sub>A</sub>N<sub>D</sub>/n<sub>i</sub>²)),
+so the comparison shows the effect of the depletion assumption alone. What to look for: the carrier tails that smooth the edges over a
+few Debye lengths, majority carriers spilling into the depletion region (in a p⁺n junction the holes raise the peak field noticeably), and
+the "−2kT/q" correction to the band bending that the box model leaves out. The dashed dopant profile (N<sub>D</sub>, −N<sub>A</sub>) is shown on
+the space-charge plot.</p>
 <h3>Parameter sweeps</h3>
 <p>The <b>Sweep</b> tab varies one parameter of the design (temperature, gate voltage, Schottky barrier, polarization scale,
 orientation θ, surface-state density or level, or any layer's thickness, composition, doping or sheet charge), solves the

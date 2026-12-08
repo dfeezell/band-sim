@@ -14,7 +14,7 @@ from .structure import build, with_defaults
 from .materials import VACUUM_VM
 from .poisson import solve
 
-VERSION = "0.2.26"
+VERSION = "0.2.27"
 
 
 def _clean(v):
@@ -108,6 +108,96 @@ def _bulk_pol(st, r):
     return cell / (st["h"] * 1e-9) / Q
 
 
+def _depletion(st, r, fphi, X, Ec0, Ev0):
+    """Depletion-approximation overlay for the first pn junction (adjacent n and p layers), or else for a Schottky
+    top contact on a doped top layer.
+
+    The textbook model: the charge is +qN_D+ (n side) or -qN_A- (p side) inside the depletion region and zero
+    outside, with abrupt edges; widths from charge neutrality and the total band bending V_bi, which is taken from the
+    full solution (potential difference between the neutral regions), so the comparison isolates the depletion
+    assumption itself. N is the full dopant density of each side (all dopants in the depleted region are ionized)."""
+    L = st["layers"]
+    phi = r["phi"]
+    epsc = st["eps"] * EPS0
+
+    def bulk_cell(li, far_top):
+        cells = np.nonzero(st["layer"] == li)[0]
+        return cells[0] if far_top else cells[-1]
+
+    def ion(c, typ):
+        # every dopant in the depleted region is ionized (E_F is far from the levels there): use the full N
+        return (st["Nd"][c] if typ == "n" else st["Na"][c])
+
+    boxes, out = [], None
+    for li in range(len(L) - 1):
+        ta, tb = L[li]["doping_type"], L[li + 1]["doping_type"]
+        if {ta, tb} == {"n", "p"} and L[li]["doping"] > 0 and L[li + 1]["doping"] > 0:
+            x0 = L[li]["end"]
+            ca, cb = bulk_cell(li, True), bulk_cell(li + 1, False)
+            Na_, Nb_ = ion(ca, ta), ion(cb, tb)
+            ea, eb = epsc[ca], epsc[cb]
+            V = abs(phi[cb] - phi[ca])
+            wa = np.sqrt(2 * V / (Q * Na_ * (1 / ea + Na_ / (Nb_ * eb))))      # m
+            wb = Na_ * wa / Nb_
+            sa, sb = (1 if ta == "n" else -1), (1 if tb == "n" else -1)
+            boxes = [(x0 - wa * 1e9, x0, sa * Na_, li), (x0, x0 + wb * 1e9, sb * Nb_, li + 1)]
+            xn, xp = (wa, wb) if ta == "n" else (wb, wa)
+            out = dict(kind="pn", junction=x0, Vbi=V, xn=xn * 1e9, xp=xp * 1e9, W=(wa + wb) * 1e9,
+                       Nd=(Na_ if ta == "n" else Nb_) * 1e-6, Na=(Nb_ if ta == "n" else Na_) * 1e-6,
+                       Emax=Q * Na_ * wa / ea * 1e-5, layers=[L[li]["label"], L[li + 1]["label"]])
+            ref_cell = cb
+            break
+    if out is None:
+        tc = st["design"]["top_contact"]
+        t0 = L[0]["doping_type"]
+        if tc.get("type") == "schottky" and t0 in ("n", "p") and L[0]["doping"] > 0:
+            cb = bulk_cell(0, False)
+            N = ion(cb, t0)
+            V = abs(phi[cb] - fphi[0])
+            W = np.sqrt(2 * epsc[cb] * V / (Q * N))
+            boxes = [(0.0, W * 1e9, (1 if t0 == "n" else -1) * N, 0)]
+            out = dict(kind="schottky", Vbi=V, W=W * 1e9, N=N * 1e-6, doping_type=t0, Emax=Q * N * W / epsc[cb] * 1e-5,
+                       layers=[L[0]["label"]])
+            ref_cell = cb
+    if out is None:
+        return dict(kind=None, note="The depletion-approximation overlay needs a pn junction (an n layer next to a "
+                                    "p layer) or a Schottky top contact on a doped top layer.")
+    warn = []
+    for a, b, _, li in boxes:
+        if a < L[li]["start"] - 1e-9 or b > L[li]["end"] + 1e-9:
+            warn.append(f"The depletion region runs past {L[li]['label']}: the textbook result assumes it stays in one layer.")
+    # integrate Poisson from the deep (bottom) side: E = 0 there, phi = phi of the reference neutral cell
+    total = st["total"]
+    edges = sorted({0.0, total} | {min(max(v, 0.0), total) for a, b, _, _ in boxes for v in (a, b)})
+    xs = np.unique(np.concatenate([np.linspace(0.0, total, 3001)] + [np.array([e - 1e-6, e + 1e-6]) for e in edges]))
+    xs = xs[(xs >= 0) & (xs <= total)]
+    rho = np.zeros_like(xs)
+    for a, b, Nsig, _ in boxes:
+        rho[(xs >= a) & (xs <= b)] = Nsig * Q
+    xf = np.concatenate([[0.0], np.cumsum(st["h"])])
+    cell = np.clip(np.searchsorted(xf, xs, side="right") - 1, 0, len(st["h"]) - 1)
+    eps = epsc[cell]
+    xm = xs * 1e-9
+    E = np.zeros_like(xs); P_ = np.zeros_like(xs)
+    for i in range(len(xs) - 2, -1, -1):
+        dx = xm[i + 1] - xm[i]
+        E[i] = E[i + 1] - 0.5 * (rho[i] / eps[i] + rho[i + 1] / eps[i + 1]) * dx
+        P_[i] = P_[i + 1] + 0.5 * (E[i] + E[i + 1]) * dx
+    P_ += phi[ref_cell]
+    phiX = np.interp(X, xs, P_)
+    # carriers in the depletion approximation: none inside the depletion region, n = N_D - N_A (or p = N_A - N_D) outside
+    xf_ = np.concatenate([[0.0], np.cumsum(st["h"])])
+    cx = np.clip(np.searchsorted(xf_, X, side="right") - 1, 0, len(st["h"]) - 1)
+    net = (st["Nd"] - st["Na"])[cx] * 1e-6
+    inside = np.zeros(len(X), dtype=bool)
+    for a, b, _, _ in boxes:
+        inside |= (X > a + 1e-9) & (X < b - 1e-9)
+    net = np.where(inside, 0.0, net)
+    out.update(x=xs, phi=P_, E=E * 1e-5, rho=rho / Q * 1e-6, Ec=Ec0 - phiX, Ev=Ev0 - phiX,
+               n=np.maximum(net, 0.0), p=np.maximum(-net, 0.0), edges=[[a, b] for a, b, _, _ in boxes], warnings=warn)
+    return out
+
+
 def equilibrium(design, phi0=None):
     """Solve the design at thermal equilibrium; return plot arrays and tables (plain Python).
 
@@ -153,6 +243,7 @@ def equilibrium(design, phi0=None):
         phi=P,
         rho_pol=_bulk_pol(st, r)[idx] * to_cm3,
     )
+    bands["depletion"] = _depletion(st, r, fphi, X, st["Ec"].min(axis=0)[idx], st["Ev"].max(axis=0)[idx])
     # electric field and displacement on faces (kV/cm); boundary faces use the boundary condition
     E_face = np.empty(len(xf))
     E_face[1:-1] = -(phi[1:] - phi[:-1]) / ((st["x"][1:] - st["x"][:-1]) * 1e-9)

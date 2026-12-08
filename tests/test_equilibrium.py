@@ -554,3 +554,30 @@ def test_sige_hole_dos_continuous_with_si():
     a = M.alloy("Si", 0, 0, 300); b = M.alloy("SiGe", 1e-4, 0, 300)
     dos = lambda m: sum(h["m"] ** 1.5 for h in m["holes"])
     assert abs(dos(a) - dos(b)) / dos(a) < 1e-3
+
+
+# ---------------------------------------------------------------- depletion-approximation overlay
+def test_depletion_overlay_pn_textbook():
+    r = api.equilibrium(_ex("si_pn_junction.band.json"))
+    d = r["bands"]["depletion"]
+    assert d["kind"] == "pn"
+    kT = KB_EV * 300
+    ni = 1.0e10                                                     # approximate, cm^-3
+    assert abs(d["Vbi"] - kT * np.log(1e17 * 1e17 / ni ** 2)) < 0.03
+    eps = 11.7 * EPS0
+    W = np.sqrt(2 * eps * d["Vbi"] / Q * (1 / 1e23 + 1 / 1e23)) * 1e9
+    assert abs(d["W"] - W) / W < 1e-6
+    assert abs(d["xn"] * d["Nd"] - d["xp"] * d["Na"]) < 1e-6 * d["xn"] * d["Nd"]
+    # the overlay reproduces Vbi and the triangle peak, and the full solution is close to it in Si
+    assert abs(abs(d["phi"][-1] - d["phi"][0]) - d["Vbi"]) < 1e-3
+    assert abs(np.max(np.abs(d["E"])) - d["Emax"]) / d["Emax"] < 0.01
+    Efull = np.max(np.abs(r["field"]["E"]))
+    assert abs(Efull - d["Emax"]) / d["Emax"] < 0.08
+
+
+def test_depletion_overlay_schottky_and_none():
+    d = api.equilibrium(_ex("gaas_schottky.band.json"))["bands"]["depletion"]
+    assert d["kind"] == "schottky" and d["doping_type"] == "n"
+    W = np.sqrt(2 * 12.9 * EPS0 * d["Vbi"] / (Q * 1e23)) * 1e9
+    assert abs(d["W"] - W) / W < 0.02                                # GaAs eps ~12.9
+    assert api.equilibrium(_ex("si_mos_flatband.band.json"))["bands"]["depletion"]["kind"] is None
