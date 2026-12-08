@@ -304,6 +304,7 @@ def test_polarization_sets():
     assert M.alloy("AlGaN", 0.5, pol_set="ambacher2021")["Psp"] == pytest.approx(0.5 * -0.090 + 0.5 * -0.034 + 0.25 * 0.019)
     assert M.alloy("InGaN", 0.5, pol_set="prodhomme2013")["e33"] == pytest.approx(0.5 * 1.14 + 0.5 * 0.75 + 0.25 * -0.550)
     assert M.alloy("GaN")["e31"] == pytest.approx(-0.49)          # default set unchanged
+    assert M.alloy("InGaN", 0.5, pol_set="ambacher2002")["Psp"] == pytest.approx(0.5 * -0.042 + 0.5 * -0.034 + 0.25 * 0.037)
     d = json.loads(open("examples/algan_gan_hemt.band.json").read())
     ns = {}
     for st in ("romanov", "prodhomme2013", "ambacher2021"):

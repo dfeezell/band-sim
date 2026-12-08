@@ -42,6 +42,16 @@ POL_SETS = {
         bow={frozenset(("GaN", "AlN")): dict(e15=-0.032, e31=0.106, e33=-0.671),
              frozenset(("GaN", "InN")): dict(e15=-0.275, e31=0.222, e33=-0.550),
              frozenset(("InN", "AlN")): dict(e15=-0.305, e31=0.540, e33=-2.178)}),
+    # O. Ambacher et al., J. Phys.: Condens. Matter 14, 3399 (2002): e31, e33 of Zoroddu et al. (Table 3,
+    # "theory 2", the values used in the paper), e15 experimental (Table 3), elastic constants as Romanov
+    # (Wright, "theory 1"), Psp with bowing for all three ternaries (eq. 13). e's linear in alloys.
+    "ambacher2002": dict(
+        binary={"AlN": dict(e15=-0.48, e31=-0.53, e33=1.50, Psp=-0.090),
+                "GaN": dict(e15=-0.30, e31=-0.34, e33=0.67, Psp=-0.034),
+                "InN": dict(e15=-0.22, e31=-0.41, e33=0.81, Psp=-0.042)},
+        bow={frozenset(("GaN", "AlN")): dict(Psp=0.021),
+             frozenset(("GaN", "InN")): dict(Psp=0.037),
+             frozenset(("InN", "AlN")): dict(Psp=0.070)}),
     # O. Ambacher et al., J. Appl. Phys. 129, 204501 (2021): e31, e33 linear (eqs. 17c-f), Psp with bowing
     # (eqs. 19a-b). InGaN is not covered there: linear between the GaN and InN end points. e15 is not
     # given (c-plane paper); Prodhomme 2013 values are used for it.

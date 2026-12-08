@@ -230,7 +230,7 @@ function syncToolbar() {
   $("#g-pscale").value = Math.round((d.polarization.scale ?? 1) * 100);
   $("#g-bstrain").checked = d.polarization.band_strain !== false;
   $("#g-offsets").value = d.polarization.offsets === "vm2003" ? "vm2003" : "70:30";
-  $("#g-polset").value = ["prodhomme2013", "ambacher2021"].includes(d.polarization.set) ? d.polarization.set : "romanov";
+  $("#g-polset").value = ["ambacher2002", "prodhomme2013", "ambacher2021"].includes(d.polarization.set) ? d.polarization.set : "romanov";
   $("#g-top").value = d.top_contact.type;
   $("#g-barrier").value = d.top_contact.barrier ?? 1.0;
   $("#g-barrier-w").style.display = d.top_contact.type === "schottky" ? "" : "none";
