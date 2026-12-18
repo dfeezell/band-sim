@@ -15,7 +15,7 @@ while the Python engine downloads into the browser).
 | Step | What | State |
 |---|---|---|
 | 1 | Materials database, strain, III-nitride polarization at any orientation, Poisson at equilibrium, MOS gates, web page | **done (v0.2)** |
-| 2 | Schrödinger–Poisson: subbands and wavefunctions in quantum wells and 2DEGs | next |
+| 2 | Schrödinger–Poisson: subbands and wavefunctions in quantum wells and 2DEGs | done (v0.3, optional toggle) |
 | 3 | Bias: drift-diffusion, recombination, thermionic emission, tunneling, I–V curves | planned |
 | 4 | Validation against published cases, course examples, help pages | planned |
 
@@ -39,6 +39,11 @@ while the Python engine downloads into the browser).
 - **Polarization:** spontaneous + piezoelectric, projected on the growth direction, interface sheet charges and bulk charge in graded layers.
 - **Poisson solver:** Fermi–Dirac statistics, multi-valley conduction band, ohmic / Schottky (pinned) / free boundaries;
   optional surface states on a free surface (donor or acceptor level, or D<sub>it</sub> with a neutral level; Ibbetson model).
+- **Schrödinger–Poisson (optional toggle):** quantized electrons and holes in quantum regions (automatic: one per quantum
+  well, merged for coupled wells and superlattices, 30 nm around HEMT/MOS channels; or a range you set), position-dependent
+  effective masses with BenDaniel–Duke matching, Γ/X/L and Δ2/Δ4 valleys with their masses along (001), heavy and light holes;
+  self-consistent with Poisson (Trellakis predictor–corrector). Shows |ψ|² at each level, a table of subbands and sheet
+  densities, and for every quantum well the e1–h1 transition energy, wavelength and electron–hole overlap.
 - **Parameter sweeps:** vary temperature, gate voltage, barrier, polarization, orientation, surface states or any layer's thickness,
   composition, doping or sheet charge, and plot sheet densities, surface band bending, field or low-frequency C–V against it.
 - **Outputs:** band diagram (with vacuum level and gate metal), carrier and ionized-dopant densities, electric field as separate

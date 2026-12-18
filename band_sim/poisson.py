@@ -23,8 +23,10 @@ def _exp(z):
     return np.exp(np.minimum(z, _EXP_MAX))
 
 
-def charge(st, phi):
-    """Free charge density rho (C/m^3) and d rho / d phi for every cell, plus n, p, Nd+, Na-."""
+def charge(st, phi, qm=None):
+    """Free charge density rho (C/m^3) and d rho / d phi for every cell, plus n, p, Nd+, Na-.
+
+    qm: subband terms from quantum.solve_states; inside the quantum regions they replace the classical carriers."""
     kT = KB_EV * st["T"]
     with np.errstate(invalid="ignore", over="ignore"):
         eta_n = (phi[None, :] - st["Ec"]) / kT
@@ -37,6 +39,18 @@ def charge(st, phi):
     dn = np.nan_to_num(dn); dp = np.nan_to_num(dp)
     n = nk.sum(axis=0)
     p = pk.sum(axis=0)
+    if qm:
+        from .quantum import apply_terms
+        n = n.copy(); p = p.copy()
+        apply_terms(qm, phi, kT, n, p, dn, dp)
+        for t in qm:                        # per-valley arrays: the quantum density goes to the lowest band
+            idx = t["idx"]
+            if t["kind"] == "e":
+                nk[:, idx] = 0.0
+                nk[np.argmin(st["Ec"][:, idx], axis=0), idx] = n[idx]
+            else:
+                pk[:, idx] = 0.0
+                pk[np.argmax(st["Ev"][:, idx], axis=0), idx] = p[idx]
     ec = st["Ec"].min(axis=0)
     ev = st["Ev"].max(axis=0)
     u = G_D * _exp((phi - ec + st["Ed"]) / kT)
@@ -170,7 +184,7 @@ def surface_state_charge(st, ss, phi0):
     return D * (e0 - ef), 0.0, None
 
 
-def solve(st, phi0=None, tol=1e-9, max_iter=200):
+def solve(st, phi0=None, tol=1e-9, max_iter=200, qm=None):
     x = st["x"] * 1e-9
     h = st["h"] * 1e-9
     n = len(x)
@@ -195,7 +209,7 @@ def solve(st, phi0=None, tol=1e-9, max_iter=200):
     it = 0
     vlim = 10 * KB_EV * st["T"] + 0.25
     for it in range(1, max_iter + 1):
-        rho, drho, _ = charge(st, phi)
+        rho, drho, _ = charge(st, phi, qm)
         R = h * rho + sig_cell
         dss = 0.0
         if ss is not None:
@@ -226,7 +240,7 @@ def solve(st, phi0=None, tol=1e-9, max_iter=200):
         if ss is not None and big > tol:
             # surface states make the top-cell charge a steep Fermi step: backtrack on the residual norm
             def resid(ph):
-                rr = h * charge(st, ph)[0] + sig_cell
+                rr = h * charge(st, ph, qm)[0] + sig_cell
                 rr[0] += surface_state_charge(st, ss, ph[0])[0]
                 rr[:-1] += gf * (ph[1:] - ph[:-1])
                 rr[1:] -= gf * (ph[1:] - ph[:-1])
@@ -244,7 +258,7 @@ def solve(st, phi0=None, tol=1e-9, max_iter=200):
         if big < tol:
             converged = True
             break
-    rho, drho, car = charge(st, phi)
+    rho, drho, car = charge(st, phi, qm)
     if ss is not None:
         sss, _, occ = surface_state_charge(st, ss, phi[0])
         car["surface_states"] = dict(model=ss["model"], sigma=sss, occupancy=occ)

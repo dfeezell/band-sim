@@ -68,6 +68,12 @@ function swOutputs(rows) {
     O.push(["sss", "Surface-state charge σ_ss/q", "cm⁻²", (r) => r.summary.surface_states_sigma]);
     O.push(["snet", "Net surface charge σ/q", "cm⁻²", (r) => r.summary.surface_net_sigma]);
   }
+  if (r0.summary.quantum) {
+    O.push(["qT", "Lowest QW transition e1–h1", "eV", (r) => r.summary.quantum?.transition]);
+    O.push(["qL", "Its wavelength", "nm", (r) => r.summary.quantum?.wavelength]);
+    O.push(["qO", "Its electron-hole overlap", "", (r) => r.summary.quantum?.overlap]);
+    O.push(["qE1", "Lowest electron state E_1 − E_F", "eV", (r) => r.summary.quantum?.E1]);
+  }
   r0.layers.forEach((L, i) => {
     O.push([`n${i}`, `Electrons in ${L.label}`, "cm⁻²", (r) => r.layers[i]?.ns, true]);
     O.push([`p${i}`, `Holes in ${L.label}`, "cm⁻²", (r) => r.layers[i]?.ps, true]);
@@ -149,7 +155,7 @@ function swSeries(o) {
 function swPlot() {
   if (!SW.data) return;
   const O = swOutputs(SW.data.rows), sel = $("#sw-out"), keep = sel.value;
-  sel.innerHTML = O.map((o) => `<option value="${esc(o[0])}">${esc(swTxt(o[1]))} (${esc(o[2])})</option>`).join("");
+  sel.innerHTML = O.map((o) => `<option value="${esc(o[0])}">${esc(swTxt(o[1]))}${o[2] ? " (" + esc(o[2]) + ")" : ""}</option>`).join("");
   sel.value = O.some((o) => o[0] === keep) ? keep : (O.find((o) => o[0] === "C") ? "C" : O[0][0]);
   const o = O.find((q) => q[0] === sel.value);
   const { p, vals, rows } = SW.data;
@@ -162,7 +168,7 @@ function swPlot() {
   const mode = $("#sw-ymode").value;
   const flat = fin.length > 1 && ymax > 0 && span / ymax < 0.02;      // changes by less than 2 % over the sweep
   const wantRel = mode === "rel";
-  let y = yRaw, ytitle = `${swSub(o[1])} (${esc(o[2])})`, hoverY = `%{customdata:.4g} ${o[2]}`;
+  let y = yRaw, ytitle = `${swSub(o[1])}${o[2] ? " (" + esc(o[2]) + ")" : ""}`, hoverY = `%{customdata:.4g} ${o[2]}`;
   const ylogWanted = $("#sw-ylog").checked && yRaw.some((v) => v > 0);
   if (wantRel && !ylogWanted) {
     let iRef = 0, best = Infinity;
@@ -176,7 +182,7 @@ function swPlot() {
   } else if (!ylogWanted && ymax > 0 && (ymax >= 1e4 || ymax < 1e-2)) {
     const e = Math.floor(Math.log10(ymax));
     y = yRaw.map((v) => (v === null ? null : v / Math.pow(10, e)));
-    ytitle = `${swSub(o[1])} (10<sup>${e}</sup> ${esc(o[2])})`;
+    ytitle = `${swSub(o[1])} (10<sup>${e}</sup>${o[2] ? " " + esc(o[2]) : ""})`;
   }
   const tr = [{ x: vals, y, customdata: yRaw, mode: "lines+markers", name: o[1], line: { color: "#1f5fae", width: 2 }, marker: { size: 6, color: "#1f5fae" },
     hovertemplate: `${swSub(p.label)} = %{x:.4g}<br>${hoverY}<extra></extra>` }];
@@ -209,7 +215,7 @@ function swPlot() {
 function csvSweep() {
   if (!SW.data) return toast("Run a sweep first.", true);
   const O = swOutputs(SW.data.rows), cols = O.map((o) => swSeries(o));
-  const lines = [csvRow([`${swTxt(SW.data.p.label)} (${SW.data.p.unit})`, ...O.map((o) => `${swTxt(o[1])} (${o[2]})`), "converged"])];
+  const lines = [csvRow([`${swTxt(SW.data.p.label)} (${SW.data.p.unit})`, ...O.map((o) => `${swTxt(o[1])}${o[2] ? " (" + o[2] + ")" : ""}`), "converged"])];
   SW.data.vals.forEach((v, i) => lines.push(csvRow([v, ...cols.map((c) => c[i]), SW.data.rows[i] ? (SW.data.rows[i].summary.converged ? 1 : 0) : 0])));
   download(lines.join("\n"), slug() + "_sweep.csv");
 }

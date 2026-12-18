@@ -536,3 +536,53 @@ def test_checker_catches_problems(app):
     assert any("not aligned" in p or "different x" in p for p in probs), probs
     app.pg.evaluate("document.querySelector('#kpis').insertAdjacentHTML('beforeend', '<div>NaN</div>')")
     assert any("NaN" in p for p in app.check("NaN shown")), "NaN in the page was not caught"
+
+
+def test_quantum_toggle(app):
+    """Schrodinger-Poisson on and off: states card, wavefunction traces, sweep outputs, manual region."""
+    app.load("ingan_mqw_led_cplane.band.json")
+    s0 = app.summary()
+    assert app.pg.is_visible("#g-q-on") and not app.pg.is_checked("#g-q-on")
+    assert not app.pg.is_visible("#card-q") and not app.pg.is_visible("#o-wf-l")
+    app.mark(); app.pg.check("#g-q-on"); app.wait_solved()
+    s1 = app.summary()
+    assert s1["quantum"]["converged"] and 2.5 < s1["quantum"]["transition"] < 3.0
+    assert app.pg.is_visible("#card-q") and app.pg.is_visible("#o-wf-l")
+    assert app.pg.locator("#qstates table").count() == 2
+    nwf = app.pg.evaluate("document.getElementById('plot-bands').data.filter(t => (t.legendgroup || '').startsWith('wf')).length")
+    assert nwf > 10
+    probs = app.check("quantum on")
+    app.pg.uncheck("#o-wf"); app.pg.wait_for_timeout(400)
+    assert app.pg.evaluate("document.getElementById('plot-bands').data.filter(t => (t.legendgroup || '').startsWith('wf')).length") == 0
+    app.pg.check("#o-wf"); app.pg.wait_for_timeout(300)
+    # sweep offers the transition energy
+    app.tab("sweep")
+    app.run_sweep(steps=3)
+    opts = app.pg.eval_on_selector_all("#sw-out option", "os => os.map(o => o.value)")
+    assert "qT" in opts and "qO" in opts
+    app.pg.select_option("#sw-out", "qT"); app.pg.wait_for_timeout(200)
+    probs += app.check("sweep of the transition energy")
+    app.tab("bands")
+    # manual region
+    app.mark(); app.pg.select_option("#g-q-region", "manual"); app.wait_solved()
+    assert app.pg.is_visible("#g-q-x0")
+    app.mark(); app.pg.fill("#g-q-x1", "160"); app.pg.press("#g-q-x1", "Tab"); app.wait_solved()
+    assert app.pg.evaluate("S.res.bands.quantum.regions.length") == 1
+    # off again: the classical result comes back exactly
+    app.mark(); app.pg.uncheck("#g-q-on"); app.wait_solved()
+    assert not _same_summary(s0, app.summary())
+    assert not app.pg.is_visible("#card-q")
+    assert not probs and not app.errors, "\n".join(probs + app.errors)
+
+
+def test_every_example_with_quantum(app):
+    """Every example with Schrodinger-Poisson on: converges, plots and the states table stay clean."""
+    probs = []
+    for ex in EXAMPLES:
+        app.load(ex)
+        app.mark(); app.pg.check("#g-q-on"); app.wait_solved()
+        q = app.summary().get("quantum")
+        if not q or not q["converged"]:
+            probs.append(f"{ex}: Schrodinger-Poisson did not converge")
+        probs += app.check(f"{ex} / quantum")
+    assert not probs and not app.errors, "\n".join(probs + app.errors)

@@ -227,6 +227,14 @@ function initToolbar() {
   const numIn = (key) => (el) => { const v = Number(String(el.value).replace(/\s/g, "")); if (isFinite(v) && v >= 0) ssOf()[key] = v; else { toast("Enter a density such as 2e13", true); el.value = sci(ssOf()[key]); } };
   g("#g-ss-n", numIn("density"));
   g("#g-ss-dit", numIn("dit"));
+  const qOf = () => (S.design.quantum = Object.assign({ enabled: false, region: "auto", x0: null, x1: null }, S.design.quantum || {}));
+  g("#g-q-on", (el) => {
+    const q = qOf(); q.enabled = el.checked;
+    if (q.enabled && S.res && q.x0 === null) { q.x0 = 0; q.x1 = +Math.min(S.res.summary.total_thickness, 100).toFixed(1); }
+  });
+  g("#g-q-region", (el) => (qOf().region = el.value));
+  g("#g-q-x0", (el) => (qOf().x0 = Math.max(0, +el.value || 0)));
+  g("#g-q-x1", (el) => (qOf().x1 = Math.max(0, +el.value || 0)));
   $("#design-name").addEventListener("blur", () => { const n = $("#design-name").textContent.trim() || "Untitled"; if (n !== S.design.name) { pushHistory(true); S.design.name = n; changed(false); } });
   $("#design-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
   $$("#tabs button").forEach((b) => b.addEventListener("click", () => {
@@ -236,7 +244,7 @@ function initToolbar() {
     if (b.dataset.tab === "materials") plotMaterial();
     if (b.dataset.tab === "sweep") { swFillParams(); const e = $("#plot-sweep"); if (e.data) Plotly.Plots.resize(e); }
   }));
-  ["#o-carriers", "#o-field", "#o-pot", "#o-rho", "#o-dep", "#o-valleys", "#o-vac", "#o-shade", "#o-units"].forEach((id) => $(id).addEventListener("change", plotBands));
+  ["#o-carriers", "#o-field", "#o-pot", "#o-rho", "#o-dep", "#o-wf", "#o-valleys", "#o-vac", "#o-shade", "#o-units"].forEach((id) => $(id).addEventListener("change", plotBands));
   ["#o-xmin", "#o-xmax"].forEach((id) => $(id).addEventListener("change", () => {
     const sc = $("#o-units").value === "um" ? 1000 : 1, a = $("#o-xmin").value, b = $("#o-xmax").value;
     S.design.view = { xmin: a === "" ? null : +a * sc, xmax: b === "" ? null : +b * sc };
@@ -287,6 +295,12 @@ function syncToolbar() {
     $("#g-wf").value = tc.workfunction ?? 4.08;
     $("#g-vg").value = tc.voltage ?? 0; $("#g-vg-r").value = tc.voltage ?? 0;
   }
+  const q = Object.assign({ enabled: false, region: "auto", x0: null, x1: null }, d.quantum || {});
+  $("#g-q-on").checked = !!q.enabled;
+  $("#g-q-opts").style.display = q.enabled ? "" : "none";
+  $("#g-q-region").value = q.region === "manual" ? "manual" : "auto";
+  $("#g-q-man").style.display = q.region === "manual" ? "" : "none";
+  $("#g-q-x0").value = q.x0 ?? ""; $("#g-q-x1").value = q.x1 ?? "";
   syncZoom(); syncWz();
 }
 function syncWz() {
@@ -502,11 +516,31 @@ function solveNow() {
     const ms = performance.now() - t0;
     st.className = "status";
     st.textContent = `${S.res.summary.cells} cells · ${S.res.summary.iterations} iterations · ${ms.toFixed(0)} ms`;
-    renderKpis(); plotBands(); renderLayerTable();
+    if (S.res.summary.quantum) st.textContent += ` · Schrödinger–Poisson ${S.res.summary.quantum.outer_iterations} steps`;
+    renderKpis(); renderQStates(); plotBands(); renderLayerTable();
   } catch (e) {
     st.className = "status err"; st.textContent = e.message;
     toast(e.message, true);
   }
+}
+/** Table of quantized states and of the lowest interband transition in each quantum well. */
+function renderQStates() {
+  const box = $("#qstates"), Q = S.res.bands.quantum;
+  $("#card-q").classList.toggle("hidden", !Q);
+  if (!Q) { box.innerHTML = ""; return; }
+  const reg = Q.regions.map((r) => `${r[0].toFixed(1)}–${r[1].toFixed(1)} nm`).join(", ");
+  let h = `<div class="qhead">Quantum regions: ${reg || "none"}. States bound in each well or channel (the lowest two per well and band), energies relative to E<sub>F</sub>.</div>`;
+  if (Q.transitions.length) {
+    h += `<table><thead><tr><th>Quantum well</th><th>Transition</th><th class="r">Energy (eV)</th><th class="r">Wavelength (nm)</th><th class="r" title="Electron-hole envelope overlap |⟨ψe|ψh⟩|², which sets the radiative rate">Overlap |⟨ψ<sub>e</sub>|ψ<sub>h</sub>⟩|²</th></tr></thead><tbody>`
+      + Q.transitions.map((t) => `<tr><td>${esc(t.layer)}</td><td>${esc(t.electron)}–${esc(t.hole)}</td><td class="r">${fmt(t.E, 4)}</td><td class="r">${t.wavelength ? t.wavelength.toFixed(1) : "–"}</td><td class="r">${fmt(t.overlap, 3)}</td></tr>`).join("")
+      + `</tbody></table>`;
+  }
+  if (Q.states.length) {
+    h += `<table><thead><tr><th>State</th><th>Layer</th><th class="r">E − E<sub>F</sub> (eV)</th><th class="r">Sheet density (cm⁻²)</th><th class="r">Centroid (nm)</th></tr></thead><tbody>`
+      + Q.states.map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(t.layer)}</td><td class="r">${fmt(t.E, 4)}</td><td class="r">${t.density > 1 ? sci(t.density) : "< 1"}</td><td class="r">${t.centroid.toFixed(1)}</td></tr>`).join("")
+      + `</tbody></table>`;
+  } else h += `<div class="qhead">No bound states in the quantum regions.</div>`;
+  box.innerHTML = h;
 }
 function renderKpis() {
   const s = S.res.summary;
@@ -529,6 +563,13 @@ function renderKpis() {
     const fr = S.res.surface_sigma.states_ionized_fraction;
     items.push(k("Surface-state charge σ<sub>ss</sub>/q", fmt(s.surface_states_sigma), "cm⁻²" + (fr !== undefined ? ` (${(100 * fr).toFixed(fr < 0.01 || fr > 0.99 ? 2 : 1)} % ionized)` : "")));
     items.push(k("Net surface charge σ/q", fmt(s.surface_net_sigma), "cm⁻²"));
+  }
+  const q = s.quantum;
+  if (q) {
+    if (q.transition !== undefined)
+      items.push(k("Lowest QW transition e1–h1", fmt(q.transition, 4), ` eV (${q.wavelength ? q.wavelength.toFixed(0) : "–"} nm), overlap ${fmt(q.overlap, 2)}`));
+    if (q.E1 !== undefined) items.push(k("Lowest electron state E<sub>1</sub> − E<sub>F</sub>", fmt(q.E1, 4), "eV"));
+    items.push(k("Electrons, classical model", fmt(q.ns_classical), "cm⁻²"));
   }
   $("#kpis").innerHTML = items.join("");
   $("#warnings").innerHTML = (S.res.warnings || []).map((w) => `<div>${esc(w)}</div>`).join("");
@@ -605,6 +646,28 @@ function plotBands() {
   if (DEP) {
     tr.push({ x: xs, y: DEP.Ec, name: "E<sub>c</sub>, depletion approx.", line: { color: "#1f5fae", ...DS }, hovertemplate: "%{y:.3f} eV" });
     tr.push({ x: xs, y: DEP.Ev, name: "E<sub>v</sub>, depletion approx.", line: { color: "#d9480f", ...DS }, hovertemplate: "%{y:.3f} eV" });
+  }
+  const Qd = B.quantum;
+  $("#o-wf-l").style.display = Qd ? "" : "none";
+  if (Qd && $("#o-wf").checked && Qd.states.length) {
+    // amplitude: 4.5 % of the energy range on the plot
+    const fin = (a) => a.filter((v) => v !== null && isFinite(v));
+    const lo = Math.min(...fin(B.Ev)), hi = Math.max(...fin(B.Ec)), A = 0.045 * Math.max(hi - lo, 0.5);
+    const first = { e: true, h: true };
+    Qd.states.forEach((st) => {
+      const up = st.kind === "e" ? 1 : -1;
+      // trim the tails below 0.1 % of the peak
+      let a = st.psi2.findIndex((v) => v > 1e-3), b = st.psi2.length - 1 - [...st.psi2].reverse().findIndex((v) => v > 1e-3);
+      if (a < 0) { a = 0; b = st.psi2.length - 1; }
+      const X = [], Y = [];
+      for (let i = a; i <= b; i++) { X.push(st.x[i] * sc); Y.push(st.E + up * A * st.psi2[i]); }
+      const col = st.kind === "e" ? (st.band === "lh" ? "#4dabf7" : "#1971c2") : (st.band === "lh" ? "#f59f00" : "#c92a2a");
+      tr.push({ x: [X[0], X[X.length - 1]], y: [st.E, st.E], mode: "lines", line: { color: col, width: 1, dash: "dot" }, showlegend: false, legendgroup: "wf" + st.kind, hoverinfo: "skip" });
+      tr.push({ x: X, y: Y, mode: "lines", line: { color: col, width: 1.4 }, legendgroup: "wf" + st.kind, showlegend: first[st.kind],
+        name: st.kind === "e" ? "Electron states |ψ|²" : "Hole states |ψ|²",
+        hovertemplate: `${esc(st.name)} in ${esc(st.layer)}: E − E<sub>F</sub> = ${fmt(st.E, 4)} eV<extra></extra>` });
+      first[st.kind] = false;
+    });
   }
   if ($("#o-vac").checked) tr.push({ x: xs, y: B.vacuum, name: "E<sub>vac</sub>", line: { color: "#868e96", width: 1.4, dash: "dashdot" }, hovertemplate: "%{y:.3f} eV" });
   if (allV) {
@@ -831,6 +894,12 @@ function csvBands() {
   const head = ["x_nm", "Ec_eV", "Ev_eV", "EF_eV", "Evac_eV", ...B.valleys.map((v) => "Ec_" + v.name + "_eV"), ...B.holes.map((h) => "Ev_" + h.name + "_eV"), "n_cm-3", "p_cm-3", "Nd+_cm-3", "Na-_cm-3", "potential_V"];
   const lines = [csvRow(head)];
   B.x.forEach((x, i) => lines.push(csvRow([x, B.Ec[i], B.Ev[i], 0, B.vacuum[i], ...B.valleys.map((v) => v.E[i]), ...B.holes.map((h) => h.E[i]), B.n[i], B.p[i], B.Ndp[i], B.Nam[i], B.phi[i]])));
+  if (B.quantum && B.quantum.states.length) {
+    lines.push("", csvRow(["state", "layer", "E_minus_EF_eV", "sheet_density_cm-2", "centroid_nm"]));
+    B.quantum.states.forEach((t) => lines.push(csvRow([t.name, t.layer, t.E, t.density, t.centroid])));
+    lines.push("", csvRow(["state", "x_nm", "psi2_normalized_to_peak"]));
+    B.quantum.states.forEach((t) => t.x.forEach((x, i) => lines.push(csvRow([t.name + " @ " + t.layer, x, t.psi2[i]]))));
+  }
   download(lines.join("\n"), slug() + "_bands.csv");
 }
 function csvField() {

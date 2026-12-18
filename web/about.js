@@ -5,9 +5,9 @@ window.ABOUT_HTML = String.raw`
 quantum wells, HEMTs and tunnel junctions, in Si, GaAs- and InP-based III-V alloys and the III-nitrides. For
 III-nitrides it handles polar, semipolar and nonpolar growth orientations with adjustable polarization.
 Everything runs in your browser: the physics engine is Python (numpy) running in Pyodide.</p>
-<p><b>This is version ${"0.2"}, step 1 of the plan:</b> the self-consistent Poisson solution at thermal equilibrium
-(no applied bias). Coming next: Schrödinger–Poisson for quantum wells, then drift-diffusion under bias with
-recombination, thermionic emission and tunneling.</p>
+<p><b>This is version ${"0.3"}, steps 1 and 2 of the plan:</b> the self-consistent Poisson solution at thermal equilibrium
+(no applied bias), with optional Schrödinger–Poisson quantization of wells, 2DEGs and inversion layers. Coming next:
+drift-diffusion under bias with recombination, thermionic emission and tunneling.</p>
 
 <h2>How to use it</h2>
 <ul>
@@ -86,6 +86,37 @@ pinned surface (for GaAs, E<sub>F</sub> pins about 0.7 to 0.8 eV below E<sub>c</
 states). If every state is ionized and the polarization charge is still not balanced, a warning says so: the density is too low to pin
 the surface. The Newton iteration uses a backtracking line search only when surface states are on, because their charge is a steep
 function of the surface potential.</p>
+<h3>Quantum states: Schrödinger–Poisson (optional)</h3>
+<p>The <b>Quantum (Schrödinger)</b> switch in the toolbar quantizes the carriers in <i>quantum regions</i>. Off (the default), every carrier is
+classical, as in the rest of this help. On, inside each region the electrons and holes occupy the subbands of the 1D effective-mass
+Schrödinger equation with BenDaniel–Duke boundary conditions (position-dependent mass m<sub>z</sub>, ψ and (1/m<sub>z</sub>)dψ/dx continuous),
+</p>
+<p style="text-align:center">−(ħ²/2) d/dx [ (1/m<sub>z</sub>) dψ/dx ] + V(x) ψ = E ψ,&nbsp;&nbsp; ψ = 0 at the two edges of the region,</p>
+<p>and each subband holds a 2D electron (hole) gas,
+n(x) = Σ<sub>i</sub> |ψ<sub>i</sub>(x)|² (m<sub>d</sub>kT/πħ²) ln(1 + e<sup>(E<sub>F</sub> − E<sub>i</sub>)/kT</sup>), where m<sub>d</sub> is the in-plane density-of-states mass of
+the valley (times the number of equivalent valleys). Outside the regions the carriers stay classical. The potential V is the band edge from the
+Poisson solution, so the two equations are solved together until neither changes (the predictor–corrector scheme of Trellakis et al.,
+J. Appl. Phys. 81, 7880 (1997), typically 3–8 Schrödinger solves). The classical solution is the starting point.</p>
+<p><b>Regions.</b> <i>Auto</i> puts a region around every heterointerface: each quantum well with half of each neighbouring barrier
+(the walls sit at the barrier middles, so each well has its own region), wells merged when the barrier is 5 nm or thinner or when
+every layer is a well for one carrier (coupled wells, superlattices: minibands), and 30 nm into thick layers (a HEMT or MOS channel).
+A homojunction has no region; choose <i>Region from–to</i> to set one by hand. Keep the regions where the carriers are confined: at an
+edge ψ is forced to zero, so a region that ends in a heavily doped bulk layer shows a small artificial dip in the density there.</p>
+<p><b>Valleys and masses.</b> Γ valleys and the nitrides are isotropic. For (001) cubic growth the X valleys split into the valley along
+the growth direction (m<sub>z</sub> = m<sub>l</sub>; called Δ2 in Si and Ge) and the in-plane ones (m<sub>z</sub> = m<sub>t</sub>; Δ4), and the four L valleys have
+m<sub>z</sub> = 3m<sub>l</sub>m<sub>t</sub>/(m<sub>t</sub> + 2m<sub>l</sub>). Heavy and light holes use their [001] masses 1/(γ<sub>1</sub> ∓ 2γ<sub>2</sub>). This is the single-band
+effective-mass model: no valence-band mixing (k·p), no nonparabolicity, no exciton binding (about 10–30 meV in InGaN wells),
+and the nitrides have one hole band.</p>
+<p><b>What is shown.</b> On the band diagram each bound state is drawn at its energy with its probability density |ψ|² (electrons
+upward, holes downward; the <i>Wavefunctions</i> box hides them), the lowest two per well and band. The <i>Quantum states</i> card lists
+the states with their energy, sheet density and centroid, and for every type-I quantum well its lowest transition e1–h1 (energy,
+wavelength and electron–hole overlap |⟨ψ<sub>e</sub>|ψ<sub>h</sub>⟩|², which sets the radiative rate). A state counts as bound when the potential,
+not the edge of the region, holds it; quasi-bound states of a well in a strong field are included. The Sweep tab can plot the
+transition energy, its wavelength and overlap, and the lowest electron level.</p>
+<p><b>Checks</b> (in the test suite): infinite, finite (BenDaniel–Duke) and triangular (Airy) wells to better than 0.5 %; a flat
+GaAs/Al<sub>0.3</sub>Ga<sub>0.7</sub>As well against the analytic levels; the Si(001) inversion layer (Δ2 below Δ4 by 30–90 meV, centroid
+as in the Fang–Howard model); the AlGaN/GaN 2DEG (same sheet density as the classical result, peak moved 0.5–2 nm off the interface);
+and the quantum-confined Stark shift in InGaN wells, red shift and smaller overlap from nonpolar to semipolar to c-plane.</p>
 <h3>Depletion approximation overlay (teaching)</h3>
 <p>The <b>Depletion approx.</b> switch draws the textbook result as dashed lines on every plot (bands, carriers, field, potential,
 space charge), next to the full solution. It applies to the first pn junction in the stack (an n layer next to a p layer) or, if
@@ -186,14 +217,14 @@ Vurgaftman valence-band-offset scale), so any combination of materials, metals a
 with χ(GaN) = 4.1 eV. Alloy parameters other than the gaps and offsets are interpolated linearly (Vegard's law). The <i>Materials</i> tab plots the band edges
 versus composition.</p>
 
-<h2>Known limitations (version 0.1)</h2>
+<h2>Known limitations (version 0.3)</h2>
 <ul>
 <li>Equilibrium only: no applied bias or current yet.</li>
-<li>Classical carriers: no quantization in wells or 2DEGs yet (Schrödinger–Poisson is the next step). Carrier densities in thin wells and
-2DEG peaks are therefore those of bulk 3D states.</li>
+<li>Carriers are classical unless the Quantum switch is on; with it, quantization uses the single-band effective-mass model
+(no k·p valence-band mixing, no nonparabolicity, no excitons).</li>
 <li>Nitrides: one valence band with an effective DOS mass; its edge is the top of the three strained valence bands (heavy, light or crystal-field hole, whichever is highest).</li>
-<li>Zinc blende is (001) only. Group IV layers (Si, Ge, SiGe) are not strained.</li>
-<li>Deep levels, traps, interface states and surface charge other than pinning are not included yet.</li>
+<li>Zinc blende and Si/Ge are (001) only.</li>
+<li>Deep levels and bulk traps are not included; no band-gap narrowing at heavy doping.</li>
 </ul>
 
 <h2>Relation to SiLENSe</h2>

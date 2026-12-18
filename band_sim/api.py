@@ -13,8 +13,9 @@ from .constants import Q, EPS0
 from .structure import build, with_defaults
 from .materials import VACUUM_VM
 from .poisson import solve
+from . import quantum as QM
 
-VERSION = "0.2.34"
+VERSION = "0.3.0"
 
 
 def _clean(v):
@@ -210,6 +211,12 @@ def equilibrium(design, phi0=None):
             r = None
     if r is None:
         r = solve(st)
+    qset = QM.settings(design)
+    qout = None
+    if qset.get("enabled"):
+        r_cl = r
+        r, qinfo, shown = QM.schrodinger_poisson(st, r_cl, qset, solve)
+        qout = _quantum_out(st, qinfo, shown, r_cl)
     phi = r["phi"]
     fphi = _face_phi(st, r)
     xf = np.concatenate([[0.0], np.cumsum(st["h"])])
@@ -243,6 +250,8 @@ def equilibrium(design, phi0=None):
         phi=P,
         rho_pol=_bulk_pol(st, r)[idx] * to_cm3,
     )
+    if qout is not None:
+        bands["quantum"] = qout
     bands["depletion"] = _depletion(st, r, fphi, X, st["Ec"].min(axis=0)[idx], st["Ev"].max(axis=0)[idx])
     # electric field and displacement on faces (kV/cm); boundary faces use the boundary condition
     E_face = np.empty(len(xf))
@@ -318,6 +327,20 @@ def equilibrium(design, phi0=None):
         q_semi = Q * float(np.sum((r["p"] - r["n"] + r["Ndp"] - r["Nam"]) * st["h"] * 1e-9)) * 1e-4
         summary["Q_semiconductor"] = q_semi            # C/cm^2 per unit area
     warnings = []
+    if qout is not None:
+        summary["quantum"] = dict(outer_iterations=qout["outer"], converged=qout["converged"],
+                                  ns_classical=qout["ns_classical"], ps_classical=qout["ps_classical"])
+        warnings += qout["warnings"]
+        if qout["transitions"]:
+            t = min(qout["transitions"], key=lambda t: t["E"])
+            summary["quantum"].update(transition=t["E"], wavelength=t["wavelength"], overlap=t["overlap"],
+                                      transition_layer=t["layer"])
+        es = [s_ for s_ in qout["states"] if s_["kind"] == "e"]
+        hs_ = [s_ for s_ in qout["states"] if s_["kind"] == "h"]
+        if es:
+            summary["quantum"]["E1"] = min(s_["E"] for s_ in es)
+        if hs_:
+            summary["quantum"]["H1"] = max(s_["E"] for s_ in hs_)
     if not r["converged"]:
         warnings.append("The Poisson solver did not fully converge; results may be inaccurate.")
     dd = with_defaults(design)
@@ -372,6 +395,60 @@ def equilibrium(design, phi0=None):
         warnings.append("Some layers are a different crystal type from the substrate: they are treated as relaxed.")
     return dict(bands=bands, field=field, layers=layers, interfaces=interfaces, surface_sigma=surf,
                 summary=summary, warnings=warnings, _phi=phi)
+
+
+def _quantum_out(st, info, shown, r_cl):
+    """Subband table, wavefunctions for plotting and the lowest interband transition in each well."""
+    states = []
+    nreg_valleys = {}
+    for s_ in shown:
+        nreg_valleys.setdefault((s_["region"], s_["kind"]), set()).add(s_["band"])
+    for s_ in shown:
+        many = len(nreg_valleys[(s_["region"], s_["kind"])]) > 1
+        if s_["kind"] == "e":
+            name = f"e{s_['index']}" + (f" ({s_['valley']})" if many else "")
+        else:
+            name = f"{s_['band']}{s_['index']}"
+        c = s_["cells"]
+        p2 = s_["psi"] ** 2
+        k = int(c[np.argmin(np.abs(st["x"][c] - s_["centroid"]))])
+        states.append(dict(name=name, kind=s_["kind"], band=s_["band"], valley=s_["valley"], index=s_["index"],
+                           region=s_["region"], E=s_["E"], density=s_["density"], centroid=s_["centroid"],
+                           layer=st["layers"][int(st["layer"][k])]["label"], _li=int(st["layer"][k]),
+                           x=st["x"][c], psi2=p2 / max(float(p2.max()), 1e-30), _psi=s_["psi"], _cells=c))
+    # lowest transition of each quantum well: the lowest electron and the highest hole state of the well's region
+    # (each well has its own region in the automatic mode). The hole may sit partly in the barrier when the
+    # valence-band offset is small and the field large; the overlap then says how well it is confined.
+    trans = []
+    Ls = st["layers"]
+
+    def well_kind(li):
+        if li == 0 or li == len(Ls) - 1:
+            return None
+        m, a, b = Ls[li]["mid"], Ls[li - 1]["mid"], Ls[li + 1]["mid"]
+        e = m["Ec"] < min(a["Ec"], b["Ec"]) - 0.02
+        h = m["Ev"] > max(a["Ev"], b["Ev"]) + 0.02
+        return "I" if e and h else ("e" if e else ("h" if h else None))
+
+    for reg in sorted({s_["region"] for s_ in states}):
+        es = [s_ for s_ in states if s_["region"] == reg and s_["kind"] == "e"]
+        hs = [s_ for s_ in states if s_["region"] == reg and s_["kind"] == "h"]
+        if not es or not hs:
+            continue
+        e = min(es, key=lambda s_: s_["E"]); hh = max(hs, key=lambda s_: s_["E"])
+        if well_kind(e["_li"]) not in ("I", "e") and well_kind(hh["_li"]) not in ("I", "h"):
+            continue                                   # not a quantum well (a HEMT or MOS channel)
+        li = e["_li"] if well_kind(e["_li"]) in ("I", "e") else hh["_li"]
+        if well_kind(li) != "I":
+            continue                                   # type II: electron and hole in different layers
+        ov = float(np.sum(e["_psi"] * hh["_psi"] * st["h"][e["_cells"]])) ** 2
+        dE = e["E"] - hh["E"]
+        trans.append(dict(layer=Ls[li]["label"], electron=e["name"], hole=hh["name"], E=dE,
+                          wavelength=1239.842 / dE if dE > 0 else None, overlap=ov))
+    return dict(regions=info["regions"], outer=info["outer"], converged=info["converged"], warnings=info["warnings"],
+                states=states, transitions=trans,
+                ns_classical=float(np.sum(r_cl["n"] * st["h"] * 1e-9) * 1e-4),
+                ps_classical=float(np.sum(r_cl["p"] * st["h"] * 1e-9) * 1e-4))
 
 
 def neutral_ref(st, i):

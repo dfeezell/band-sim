@@ -153,39 +153,39 @@ def _mv(ml, mt, n):
 
 ZB = {
     "GaAs": dict(a=5.65325, EgG=1.519, aG=0.5405e-3, bG=204, EgX=1.981, aX=0.460e-3, bX=204,
-                 EgL=1.815, aL=0.605e-3, bL=204, meG=0.067, mX=_mv(1.3, 0.23, 3), mL=_mv(1.9, 0.0754, 4),
+                 EgL=1.815, aL=0.605e-3, bL=204, meG=0.067, mX=_mv(1.3, 0.23, 3), mL=_mv(1.9, 0.0754, 4), Xl=1.3, Xt=0.23, Ll=1.9, Lt=0.0754,
                  VBO=-0.80, g1=6.98, g2=2.06, mhh=0.51, mlh=0.082, eps=12.90, C11=1221, C12=566,
                  ac=-7.17, av=1.16, b=-2.0),
     "AlAs": dict(a=5.6611, EgG=3.099, aG=0.885e-3, bG=530, EgX=2.24, aX=0.70e-3, bX=530,
-                 EgL=2.46, aL=0.605e-3, bL=204, meG=0.15, mX=_mv(0.97, 0.22, 3), mL=_mv(1.32, 0.15, 4),
+                 EgL=2.46, aL=0.605e-3, bL=204, meG=0.15, mX=_mv(0.97, 0.22, 3), mL=_mv(1.32, 0.15, 4), Xl=0.97, Xt=0.22, Ll=1.32, Lt=0.15,
                  VBO=-1.33, g1=3.76, g2=0.82, mhh=0.76, mlh=0.15, eps=10.06, C11=1250, C12=534,
                  ac=-5.64, av=2.47, b=-2.3),
     "InAs": dict(a=6.0583, EgG=0.417, aG=0.276e-3, bG=93, EgX=1.433, aX=0.276e-3, bX=93,
-                 EgL=1.133, aL=0.276e-3, bL=93, meG=0.026, mX=_mv(1.13, 0.16, 3), mL=_mv(0.64, 0.05, 4),
+                 EgL=1.133, aL=0.276e-3, bL=93, meG=0.026, mX=_mv(1.13, 0.16, 3), mL=_mv(0.64, 0.05, 4), Xl=1.13, Xt=0.16, Ll=0.64, Lt=0.05,
                  VBO=-0.59, g1=20.0, g2=8.5, mhh=0.41, mlh=0.026, eps=15.15, C11=832.9, C12=452.6,
                  ac=-5.08, av=1.00, b=-1.8),
     "InP": dict(a=5.8697, EgG=1.4236, aG=0.363e-3, bG=162, EgX=2.384, aX=0.37e-3, bX=0,
-                EgL=2.014, aL=0.363e-3, bL=162, meG=0.0795, mX=_mv(1.6, 0.27, 3), mL=_mv(1.64, 0.0886, 4),
+                EgL=2.014, aL=0.363e-3, bL=162, meG=0.0795, mX=_mv(1.6, 0.27, 3), mL=_mv(1.64, 0.0886, 4), Xl=1.6, Xt=0.27, Ll=1.64, Lt=0.0886,
                 VBO=-0.94, g1=5.08, g2=1.60, mhh=0.60, mlh=0.12, eps=12.50, C11=1011, C12=561,
                 ac=-6.0, av=0.6, b=-2.0),
     "GaP": dict(a=5.4505, EgG=2.886, aG=0.1081e-3, bG=164, EgX=2.35, aX=0.5771e-3, bX=372,
-                EgL=2.72, aL=0.5771e-3, bL=372, meG=0.13, mX=_mv(2.0, 0.253, 3), mL=_mv(1.2, 0.15, 4),
+                EgL=2.72, aL=0.5771e-3, bL=372, meG=0.13, mX=_mv(2.0, 0.253, 3), mL=_mv(1.2, 0.15, 4), Xl=2.0, Xt=0.253, Ll=1.2, Lt=0.15,
                 VBO=-1.27, g1=4.05, g2=0.49, mhh=0.52, mlh=0.17, eps=11.10, C11=1405, C12=620.3,
                 ac=-8.2, av=1.7, b=-1.6),
     "AlP": dict(a=5.4672, EgG=3.63, aG=0.5771e-3, bG=372, EgX=2.52, aX=0.318e-3, bX=588,
-                EgL=3.57, aL=0.318e-3, bL=588, meG=0.22, mX=_mv(2.68, 0.155, 3), mL=_mv(1.2, 0.15, 4),
+                EgL=3.57, aL=0.318e-3, bL=588, meG=0.22, mX=_mv(2.68, 0.155, 3), mL=_mv(1.2, 0.15, 4), Xl=2.68, Xt=0.155, Ll=1.2, Lt=0.15,
                 VBO=-1.74, g1=3.35, g2=0.71, mhh=0.63, mlh=0.20, eps=9.80, C11=1330, C12=630,
                 ac=-5.7, av=3.0, b=-1.5),
     "GaSb": dict(a=6.0959, EgG=0.812, aG=0.417e-3, bG=140, EgX=1.141, aX=0.475e-3, bX=94,
-                 EgL=0.875, aL=0.597e-3, bL=140, meG=0.039, mX=_mv(1.51, 0.22, 3), mL=_mv(1.3, 0.10, 4),
+                 EgL=0.875, aL=0.597e-3, bL=140, meG=0.039, mX=_mv(1.51, 0.22, 3), mL=_mv(1.3, 0.10, 4), Xl=1.51, Xt=0.22, Ll=1.3, Lt=0.10,
                  VBO=-0.03, g1=13.4, g2=4.7, mhh=0.40, mlh=0.044, eps=15.7, C11=884.2, C12=402.6,
                  ac=-7.5, av=0.8, b=-2.0),
     "AlSb": dict(a=6.1355, EgG=2.386, aG=0.42e-3, bG=140, EgX=1.696, aX=0.39e-3, bX=140,
-                 EgL=2.329, aL=0.58e-3, bL=140, meG=0.14, mX=_mv(1.357, 0.123, 3), mL=_mv(1.64, 0.23, 4),
+                 EgL=2.329, aL=0.58e-3, bL=140, meG=0.14, mX=_mv(1.357, 0.123, 3), mL=_mv(1.64, 0.23, 4), Xl=1.357, Xt=0.123, Ll=1.64, Lt=0.23,
                  VBO=-0.41, g1=5.18, g2=1.19, mhh=0.90, mlh=0.13, eps=12.04, C11=876.9, C12=434.1,
                  ac=-4.5, av=1.4, b=-1.35),
     "InSb": dict(a=6.4794, EgG=0.235, aG=0.32e-3, bG=170, EgX=0.63, aX=0.0, bX=0,
-                 EgL=0.93, aL=0.0, bL=0, meG=0.0135, mX=_mv(1.0, 0.2, 3), mL=_mv(1.0, 0.1, 4),
+                 EgL=0.93, aL=0.0, bL=0, meG=0.0135, mX=_mv(1.0, 0.2, 3), mL=_mv(1.0, 0.1, 4), Xl=1.0, Xt=0.2, Ll=1.0, Lt=0.1,
                  VBO=0.0, g1=34.8, g2=15.5, mhh=0.43, mlh=0.015, eps=16.8, C11=684.7, C12=373.5,
                  ac=-6.94, av=0.36, b=-2.0),
 }
@@ -257,10 +257,10 @@ SI = dict(a=5.431, Eg0=1.170, alpha=0.473e-3, beta=636, mX=1.09, mh=1.15, eps=11
 # SiGe: valley gaps, masses and offsets interpolated linearly (crossover from X to L near x = 0.85, as in
 # Weber and Alonso, PRB 40, 5683 (1989)); no strain.
 IV = {
-    "Si": dict(a=5.431, X=(1.170, 0.473e-3, 636), L=(2.0, 0.0, 0), G=(3.4, 0.0, 0), mX=1.09, mL=1.0, mG=0.3,
+    "Si": dict(a=5.431, X=(1.170, 0.473e-3, 636), L=(2.0, 0.0, 0), G=(3.4, 0.0, 0), mX=1.09, mL=1.0, mG=0.3, Xl=0.916, Xt=0.19, Ll=1.59, Lt=0.0815,
                mhh=0.54, mlh=0.15, mh_dos=1.15, eps=11.7, VBO=-0.476, Ed=45.0, Ea=45.0, me_qw=0.916, mhh_z=0.29, mlh_z=0.20),
     "Ge": dict(a=5.658, X=(0.931, 0.4774e-3, 235), L=(0.7437, 0.4774e-3, 235), G=(0.8893, 0.6842e-3, 398),
-               mX=_mv(1.35, 0.29, 6), mL=_mv(1.59, 0.0815, 4), mG=0.038, mhh=0.28, mlh=0.044, mh_dos=0.29,
+               mX=_mv(1.35, 0.29, 6), mL=_mv(1.59, 0.0815, 4), mG=0.038, Xl=1.35, Xt=0.29, Ll=1.59, Lt=0.0815, mhh=0.28, mlh=0.044, mh_dos=0.29,
                eps=16.2, VBO=-0.476 + 0.60, Ed=12.0, Ea=11.0, me_qw=1.59, mhh_z=0.20, mlh_z=0.046),
 }
 # Strain (pseudomorphic (001) growth). Elastic constants (GPa): Si 165.8/63.9, Ge 128.5/48.3 (Landolt-Boernstein).
@@ -340,7 +340,7 @@ def crystal_of(key):
 
 
 # --------------------------------------------------------------------------- zinc-blende interpolation
-_ZB_LINEAR = ("a", "meG", "mX", "mL", "mhh", "mlh", "g1", "g2", "eps", "C11", "C12", "ac", "av", "b")
+_ZB_LINEAR = ("a", "meG", "mX", "mL", "Xl", "Xt", "Ll", "Lt", "mhh", "mlh", "g1", "g2", "eps", "C11", "C12", "ac", "av", "b")
 
 
 def _zb_binary_T(name, T):
@@ -552,6 +552,7 @@ def alloy(key, x=0.0, y=0.0, T=300.0, nitride_offsets="70:30", pol_set="romanov"
                           dict(name="X", E=ev + p["EgX"], m=p["mX"]),
                           dict(name="L", E=ev + p["EgL"], m=p["mL"])]
         out["holes"] = [dict(name="hh", E=ev, m=p["mhh"]), dict(name="lh", E=ev, m=p["mlh"])]
+        out["valley_masses"] = dict(Xl=p["Xl"], Xt=p["Xt"], Ll=p["Ll"], Lt=p["Lt"])    # longitudinal / transverse
         out["me_qw"] = p["meG"]
         out["mhh_z"] = 1.0 / max(p["g1"] - 2 * p["g2"], 1e-3)
         out["mlh_z"] = 1.0 / (p["g1"] + 2 * p["g2"])
@@ -602,6 +603,7 @@ def alloy(key, x=0.0, y=0.0, T=300.0, nitride_offsets="70:30", pol_set="romanov"
             s_ = p["mh_dos"] / (p["mhh"] ** 1.5 + p["mlh"] ** 1.5) ** (2.0 / 3.0)
             out["holes"] = [dict(name="hh", E=ev, m=p["mhh"] * s_), dict(name="lh", E=ev, m=p["mlh"] * s_)]
         out.update({k: p[k] for k in ("C11", "C12", "av", "b", "d0", "acX", "XiuX", "acL", "acG", "mhh", "mlh", "mh_dos")})
+        out["valley_masses"] = dict(Xl=p["Xl"], Xt=p["Xt"], Ll=p["Ll"], Lt=p["Lt"])
         out["me_qw"] = p["me_qw"]
         out["mhh_z"] = p["mhh_z"]
         out["mlh_z"] = p["mlh_z"]
