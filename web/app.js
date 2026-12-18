@@ -2,7 +2,7 @@
 "use strict";
 
 const VERSION = "0.2.0";
-const PY_FILES = ["__init__.py", "constants.py", "fermi.py", "materials.py", "strain.py", "structure.py", "poisson.py", "api.py"];
+const PY_FILES = ["__init__.py", "constants.py", "fermi.py", "materials.py", "strain.py", "structure.py", "poisson.py", "quantum.py", "api.py"];
 const EXAMPLES = [
   { sec: "Teaching basics", file: "si_pn_junction.band.json", label: "Si pn junction (1e17 / 1e17)" },
   { sec: "Teaching basics", file: "gaas_pn_junction.band.json", label: "GaAs pn junction, asymmetric doping" },

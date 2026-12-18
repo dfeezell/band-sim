@@ -15,7 +15,7 @@ from .materials import VACUUM_VM
 from .poisson import solve
 from . import quantum as QM
 
-VERSION = "0.3.1"
+VERSION = "0.3.2"
 
 
 def _clean(v):
