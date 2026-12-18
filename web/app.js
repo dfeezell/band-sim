@@ -518,6 +518,7 @@ function solveNow() {
     st.className = "status";
     st.textContent = `${S.res.summary.cells} cells · ${S.res.summary.iterations} iterations · ${ms.toFixed(0)} ms`;
     if (S.res.summary.quantum) st.textContent += ` · Schrödinger–Poisson ${S.res.summary.quantum.outer_iterations} steps`;
+    S.alignM = null;                     // new result: let the depth plots find their margins afresh
     renderKpis(); renderQStates(); plotBands(); renderLayerTable();
   } catch (e) {
     st.className = "status err"; st.textContent = e.message;
@@ -554,14 +555,13 @@ function renderQStates() {
   box.innerHTML = h;
   box.querySelectorAll(".wf-cb").forEach((cb) => cb.addEventListener("change", () => {
     if (cb.checked) S.wfHidden.delete(cb.dataset.k); else S.wfHidden.add(cb.dataset.k);
-    if (cb.checked && !$("#o-wf").checked) $("#o-wf").checked = true;
-    plotBands();
+    if (cb.checked && !$("#o-wf").checked) { $("#o-wf").checked = true; plotBands(); } else applyWfVisibility();
   }));
   box.querySelectorAll("[data-wf]").forEach((bt) => bt.addEventListener("click", () => {
     const m = bt.dataset.wf, keys = qKeys(Q.states);
     Q.states.forEach((t, i) => { if (m === "all" || m === t.kind) S.wfHidden.delete(keys[i]); else S.wfHidden.add(keys[i]); });
-    if (m !== "none") $("#o-wf").checked = true;
-    renderQStates(); plotBands();
+    renderQStates();
+    if (m !== "none" && !$("#o-wf").checked) { $("#o-wf").checked = true; plotBands(); } else applyWfVisibility();
   }));
 }
 /** The wavefunction legend sits under the band diagram: make the plot taller by its height so the diagram keeps its size. */
@@ -575,21 +575,35 @@ function bindWfLegend() {
   const el = $("#plot-bands");
   if (el._wfBound) return;
   el._wfBound = true;
-  const handle = (ev, only) => {
+  // Plotly's own double-click detection is lost when the legend is redrawn after the first click, so clicks are
+  // timed here: a second click on the same state within 500 ms (the usual system double-click time) shows that state alone (or all again).
+  let last = { k: null, t: 0 };
+  el.on("plotly_legendclick", (ev) => {
     const t = ev.data[ev.curveNumber];
     if (!t || t.legend !== "legend2" || !t.meta) return true;
     const Q = S.res && S.res.bands.quantum;
     if (!Q) return true;
+    const now = performance.now(), dbl = last.k === t.meta && now - last.t < 500;
+    last = dbl ? { k: null, t: 0 } : { k: t.meta, t: now };
     const keys = qKeys(Q.states);
-    if (only) {
-      const shownOnly = keys.every((k) => (k === t.meta) !== S.wfHidden.has(k));
-      keys.forEach((k) => { if (shownOnly || k === t.meta) S.wfHidden.delete(k); else S.wfHidden.add(k); });   // again: all back
+    if (dbl) {
+      const before = new Set(S.wfHidden);
+      before.has(t.meta) ? before.delete(t.meta) : before.add(t.meta);           // undo the first click's toggle
+      const alone = keys.every((k) => (k === t.meta) !== before.has(k));        // already shown alone: show all again
+      keys.forEach((k) => { if (alone || k === t.meta) S.wfHidden.delete(k); else S.wfHidden.add(k); });
     } else if (S.wfHidden.has(t.meta)) S.wfHidden.delete(t.meta); else S.wfHidden.add(t.meta);
-    renderQStates(); plotBands();
+    renderQStates(); applyWfVisibility();
     return false;
-  };
-  el.on("plotly_legendclick", (ev) => handle(ev, false));
-  el.on("plotly_legenddoubleclick", (ev) => handle(ev, true));
+  });
+  el.on("plotly_legenddoubleclick", () => false);
+}
+/** Show or hide the wavefunction traces in place (no full redraw, so the axes and margins stay put). */
+function applyWfVisibility() {
+  const el = $("#plot-bands");
+  if (!el.data) return;
+  const idx = [], vis = [];
+  el.data.forEach((t, i) => { if (t.legend === "legend2" && t.meta) { idx.push(i); vis.push(S.wfHidden.has(t.meta) ? "legendonly" : true); } });
+  if (idx.length) Plotly.restyle(el, { visible: vis }, idx);
 }
 function renderKpis() {
   const s = S.res.summary;
@@ -659,6 +673,8 @@ const PCFG = { responsive: true, displaylogo: false, displayModeBar: false, doub
 function react(id, traces, lay) {
   const el = document.getElementById(id);
   traces.forEach((t) => { if (!t.mode) t.mode = "lines"; });
+  // redrawing a depth plot (an option toggled): start from the aligned margins, so the plot does not jump sideways
+  if (SYNC_IDS.includes(id) && S.alignM && lay.margin) { lay.margin.l = S.alignM.L; lay.margin.r = S.alignM.R; }
   S.syncing = true;
   return Plotly.react(el, traces, lay, PCFG).then(() => {
     const L = el._fullLayout; el._home = {};
@@ -702,7 +718,7 @@ function plotBands() {
     // amplitude: 4.5 % of the energy range on the plot
     const fin = (a) => a.filter((v) => v !== null && isFinite(v));
     const lo = Math.min(...fin(B.Ev)), hi = Math.max(...fin(B.Ec)), A = 0.045 * Math.max(hi - lo, 0.5);
-    const keys = qKeys(Qd.states);
+    const keys = qKeys(Qd.states), ext = [];
     const labs = Qd.states.map((st) => `${esc(st.name)} · ${esc(st.layer)}`);
     labs.forEach((l, i) => { if (labs.filter((m) => m === l).length > 1) labs[i] = l + ` (${Qd.states[i].centroid.toFixed(0)} nm)`; });
     Qd.states.forEach((st, si) => {
@@ -720,7 +736,10 @@ function plotBands() {
       tr.push({ x: X, y: Y, mode: "lines", line: { color: col, width: 1.4 }, legendgroup: grp, legend: "legend2", visible: vis, meta: keys[si],
         name: labs[si],
         hovertemplate: `${esc(st.name)} in ${esc(st.layer)}: E − E<sub>F</sub> = ${fmt(st.E, 4)} eV<extra></extra>` });
+      ext.push(...Y);
     });
+    // hiding states must not change the y autorange (that would shift the axes): an invisible span over all of them
+    tr.push({ x: [xs[0], xs[0]], y: [Math.min(...ext), Math.max(...ext)], mode: "markers", marker: { opacity: 0 }, showlegend: false, hoverinfo: "skip" });
   }
   if ($("#o-vac").checked) tr.push({ x: xs, y: B.vacuum, name: "E<sub>vac</sub>", line: { color: "#868e96", width: 1.4, dash: "dashdot" }, hovertemplate: "%{y:.3f} eV" });
   if (allV) {
@@ -832,6 +851,7 @@ function alignDepthPlots() {
   const sz = (e, k, d) => (e._fullLayout._size ? e._fullLayout._size[k] : d);
   const L = Math.max(74, ...els.map((e) => sz(e, "l", 74)));
   const R = Math.max(18, ...els.map((e) => sz(e, "r", 18)));
+  S.alignM = { L, R };
   els.forEach((e) => {
     if (Math.abs(sz(e, "l", 0) - L) > 1 || Math.abs(sz(e, "r", 0) - R) > 1) Plotly.relayout(e, { "margin.l": L, "margin.r": R });
   });

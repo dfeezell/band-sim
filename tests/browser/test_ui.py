@@ -596,16 +596,33 @@ def test_wavefunction_toggles(app, tmp_path):
     app.pg.click("#qstates [data-wf=all]"); app.pg.wait_for_timeout(300)
     assert app.pg.evaluate(WF_VIS) == n
     # legend: click hides, double-click shows one state alone, double-click again shows all
+    app.pg.wait_for_timeout(800)
+    geo = "(() => { const L = document.getElementById('plot-bands')._fullLayout; return [L._size.l, L._size.w, ...L.yaxis.range, ...L.xaxis.range].map(v => +v.toFixed(3)); })()"
+    g0 = app.pg.evaluate(geo)
+    track = """(() => { window._geo = new Set(); const f = () => { const L = document.getElementById('plot-bands')._fullLayout;
+        window._geo.add([L._size.l, L._size.w].map(v => v.toFixed(1)).join()); if (performance.now() < window._geoEnd) requestAnimationFrame(f); };
+        window._geoEnd = performance.now() + 1200; f(); })()"""
     item = app.pg.locator("#plot-bands g.legend2 g.traces").nth(1)
-    item.click(); app.pg.wait_for_timeout(900)
+    app.pg.evaluate(track); item.click(); app.pg.wait_for_timeout(1300)
+    assert app.pg.evaluate("window._geo.size") == 1, "the plot jumped sideways while redrawing"
     assert app.pg.evaluate(WF_VIS) == n - 1 and app.pg.locator("#qstates .wf-cb:checked").count() == n - 1
+    assert app.pg.evaluate(geo) == g0, "the plot moved when a state was hidden"
+    # a human double-click (about 150 ms between clicks) shows one state alone
     item = app.pg.locator("#plot-bands g.legend2 g.traces").nth(2)
-    item.dblclick(); app.pg.wait_for_timeout(900)
+    app.pg.evaluate(track)
+    item.click(); app.pg.wait_for_timeout(350); app.pg.locator("#plot-bands g.legend2 g.traces").nth(2).click(); app.pg.wait_for_timeout(1300)
+    assert app.pg.evaluate("window._geo.size") == 1, "the plot jumped sideways while redrawing"
+    assert app.pg.evaluate(WF_VIS) == 1
+    assert app.pg.evaluate(geo) == g0, "the plot moved when one state was shown alone"
+    # a tick in the table must not move the plot either
+    app.pg.locator("#qstates .wf-cb").nth(0).check(); app.pg.wait_for_timeout(800)
+    assert app.pg.evaluate(geo) == g0
+    app.pg.locator("#qstates .wf-cb").nth(0).uncheck(); app.pg.wait_for_timeout(500)
     assert app.pg.evaluate(WF_VIS) == 1
     # survives a re-solve (temperature change)
     app.mark(); app.pg.fill("#g-temp", "310"); app.pg.press("#g-temp", "Tab"); app.wait_solved()
     assert app.pg.evaluate(WF_VIS) == 1
-    app.pg.locator("#plot-bands g.legend2 g.traces").nth(2).dblclick(); app.pg.wait_for_timeout(900)
+    app.pg.locator("#plot-bands g.legend2 g.traces").nth(2).dblclick(); app.pg.wait_for_timeout(900)   # fast double-click: all back
     assert app.pg.evaluate(WF_VIS) == app.pg.locator("#qstates .wf-cb").count()
     probs = app.check("wavefunction toggles")
     # a new structure shows every state again
