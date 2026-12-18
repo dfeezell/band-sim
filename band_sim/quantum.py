@@ -29,7 +29,8 @@ from .constants import KB_EV
 HB2M = 0.0380998          # hbar^2 / (2 m0), eV nm^2
 DOS2D = 4.17675e18        # m0 q / (pi hbar^2): 2D DOS per unit mass, m^-2 eV^-1 (spin included)
 MARGIN = 30.0             # nm of each side of a heterointerface in the automatic quantum region
-MAX_CELLS = 2500          # largest region solved (dense eigensolver)
+MAX_CELLS = 1500          # largest region solved (dense eigensolver: time grows as the cube)
+H_QUANTUM = 0.2           # nm: largest cell inside a quantum region (resolves heavy holes at 300 K; see the audit)
 STATE_CUT = 15.0          # subbands up to E_F + 15 kT are counted in the density
 
 QDEFAULTS = dict(enabled=False, region="auto", x0=None, x1=None, margin=MARGIN, electrons=True, holes=True)
@@ -71,7 +72,23 @@ def _cell_bands(m):
             ho["hh"] = (E, m.get("mhh_z", mm), mm)
         elif nm == "lh":
             ho["lh"] = (E, m.get("mlh_z", mm), mm)
+    # In-plane DOS masses scaled so that a wide region recovers the classical 3D density of states of each valley
+    # or hole band exactly (3D limit of the subband sum: N ~ sum m_d sqrt(m_z) = m_dos^(3/2)); otherwise the density
+    # would jump at the edge of a quantum region.
+    for bands, src in ((el, m["valleys"]), (ho, m["holes"])):
+        for v in src:
+            keys = _KEYS.get(v["name"], ())
+            keys = [k for k in keys if k in bands]
+            tot = sum(bands[k][2] * np.sqrt(bands[k][1]) for k in keys)
+            if tot > 0:
+                f = v["m"] ** 1.5 / tot
+                for k in keys:
+                    E_, mz_, md_ = bands[k]
+                    bands[k] = (E_, mz_, md_ * f)
     return el, ho
+
+
+_KEYS = {"Γ": ("G",), "L": ("L",), "X": ("Xz", "Xp"), "Δ2": ("Xz",), "Δ4": ("Xp",), "hh": ("hh",), "h": ("hh",), "lh": ("lh",)}
 
 
 def regions(st, q):
@@ -97,10 +114,12 @@ def regions(st, q):
             up = li > 0 and rel[li - 1]
             dn = li < nL - 1 and rel[li]
             reach = min(M, t / 2) if (up and dn) else min(M, t)
+            well = up and dn and ((ec[li] < ec[li - 1] - 0.05 and ec[li] < ec[li + 1] - 0.05) or
+                                  (ev[li] > ev[li - 1] + 0.05 and ev[li] > ev[li + 1] + 0.05))
+            if well and t <= 50.0:
+                reach = t / 2                    # a quantum well up to 50 nm wide is always inside one region
             ext_top[li] = ext_bot[li] = reach
-            if up and dn and t / 2 <= M:
-                well = (ec[li] < ec[li - 1] - 0.05 and ec[li] < ec[li + 1] - 0.05) or \
-                       (ev[li] > ev[li - 1] + 0.05 and ev[li] > ev[li + 1] + 0.05)
+            if up and dn and t / 2 <= max(M, reach):
                 if well or t <= 5.0:
                     joint.add(li)
         for k in range(nL - 1):
@@ -121,6 +140,16 @@ def regions(st, q):
         idx = np.nonzero((xc >= a) & (xc <= b))[0]
         if len(idx) >= 5:
             out.append((int(idx[0]), int(idx[-1])))
+    return out
+
+
+def region_intervals(st, q):
+    """Quantum regions as depth intervals (a, b, h_max) in nm, for refining the mesh before the real solve: cells of
+    H_QUANTUM, or coarser in a long region so that it stays below about MAX_CELLS cells (up to 0.5 nm)."""
+    out = []
+    for i, j in regions(st, q):
+        a, b = float(st["x"][i] - st["h"][i] / 2), float(st["x"][j] + st["h"][j] / 2)
+        out.append((a, b, min(0.5, max(H_QUANTUM, (b - a) / (0.85 * MAX_CELLS)))))
     return out
 
 
@@ -149,10 +178,10 @@ def _band_arrays(st, i0, i1, kind):
     return out
 
 
-def eigenstates(V, mz, h, signed=False):
+def eigenstates(V, mz, h, signed=False, walls=(True, True)):
     """All eigenstates of the 1D Hamiltonian on a cell mesh (V eV, mz in m0, cell widths h nm).
 
-    Finite volumes; hard walls at the outer faces. Returns energies (ascending) and psi^2 (nm^-1) on the cells,
+    Finite volumes; hard walls (psi = 0) at the outer faces, or zero slope (Neumann) where walls[k] is False. Returns energies (ascending) and psi^2 (nm^-1) on the cells,
     normalized so that sum psi^2 h = 1. With signed=True, returns psi (nm^-1/2) instead of psi^2."""
     n = len(V)
     d = 0.5 * (h[:-1] + h[1:])
@@ -163,8 +192,10 @@ def eigenstates(V, mz, h, signed=False):
     diag = V.astype(float).copy()
     diag[:-1] += cf / h[:-1]
     diag[1:] += cf / h[1:]
-    diag[0] += cw0 / h[0]
-    diag[-1] += cw1 / h[-1]
+    if walls[0]:
+        diag[0] += cw0 / h[0]
+    if walls[1]:
+        diag[-1] += cw1 / h[-1]
     off = -cf / np.sqrt(h[:-1] * h[1:])
     H = np.diag(diag) + np.diag(off, 1) + np.diag(off, -1)
     w, v = np.linalg.eigh(H)
@@ -181,6 +212,8 @@ def solve_states(st, phi, regs, q):
         h = st["h"][idx]
         ph = phi[idx]
         dia = any(m["crystal"] == "dia" for m in st["mats"][i0:i1 + 1])
+        real_top = i0 == 0 or st["mats"][i0 - 1]["crystal"] == "amorph"         # the surface or an insulator
+        real_bot = i1 == len(st["x"]) - 1 or st["mats"][i1 + 1]["crystal"] == "amorph"
         for kind in ("e", "h"):
             if (kind == "e" and not q.get("electrons", True)) or (kind == "h" and not q.get("holes", True)):
                 continue
@@ -190,6 +223,9 @@ def solve_states(st, phi, regs, q):
             # local band edges relative to E_F; hole energies counted downward (positive into the valence band)
             Vs = {lab: ((E - ph) if kind == "e" else -(E - ph)) for lab, (E, mz, md) in arrs.items()}
             vmin = min(float(np.min(V[arrs[lab][2] > 0])) if np.any(arrs[lab][2] > 0) else np.inf for lab, V in Vs.items())
+            wells_here = _well_layers(st, kind) & set(int(v) for v in st["layer"][idx])
+            if not wells_here and vmin > 20 * kT:
+                continue                         # no well and no carriers of this kind here: nothing to quantize
             for lab, (E, mz, md) in arrs.items():
                 if not np.any(md > 0):
                     continue
@@ -198,16 +234,27 @@ def solve_states(st, phi, regs, q):
                     continue                     # a valley far above the lowest one: negligible
                 w, psi = eigenstates(V, mz, h, signed=True)
                 psi2 = psi ** 2
-                keep = np.nonzero(w < STATE_CUT * kT)[0]
-                A = psi2[keep] * 1e9 * (md * DOS2D * kT)[None, :]          # m^-3 per unit of ln(1+e^eta)
-                if len(keep):
-                    terms.append(dict(kind=kind, idx=idx, A=A, E=w[keep], phiref=ph.copy()))
+                # Density: at an artificial edge of the region (not the surface or an insulator), average the
+                # subbands of a hard wall (psi = 0) and of a zero-slope wall. For a flat band edge the two sets give
+                # sin^2 and cos^2 standing waves that add up to the uniform bulk density, so a region that ends in a
+                # doped layer shows no artificial dip at its edge; states bound inside the region are the same in
+                # both sets.
+                sets = [(w, psi2, 1.0)]
+                if not (real_top and real_bot):
+                    w2, p22 = eigenstates(V, mz, h, walls=(real_top, real_bot))
+                    sets = [(w, psi2, 0.5), (w2, p22, 0.5)]
+                # subbands up to E_F + 15 kT, and always the lowest three: when every level starts above that cutoff
+                # (low temperature, levels pushed up by confinement) they must still be able to move down to E_F
+                for ws, ps2, wt in sets:
+                    keep = np.nonzero((ws < STATE_CUT * kT) | (np.arange(len(ws)) < 3))[0]
+                    A = wt * ps2[keep] * 1e9 * (md * DOS2D * kT)[None, :]      # m^-3 per unit of ln(1+e^eta)
+                    if len(keep):
+                        terms.append(dict(kind=kind, idx=idx, A=A, E=ws[keep], phiref=ph.copy()))
                 # bound states for display: below both region edges, in the lowest valleys only
                 if float(np.min(V[md > 0])) > vmin + 0.1:
                     continue
                 dens_all = (psi2 * (h * md * DOS2D * kT)[None, :]).sum(axis=1) * np.logaddexp(0.0, -w / kT) * 1e-4
-                bound = _confined(w, psi2, V, h, i0 == 0 or st["mats"][i0 - 1]["crystal"] == "amorph",
-                                  i1 == len(st["x"]) - 1 or st["mats"][i1 + 1]["crystal"] == "amorph",
+                bound = _confined(w, psi2, V, h, real_top, real_bot,
                                   st["layer"][idx], wells=_well_layers(st, kind) & set(int(v) for v in st["layer"][idx]),
                                   dens=dens_all)
                 name = (DIA_NAMES.get(lab) if dia else None) or E_NAMES.get(lab, lab)
@@ -243,7 +290,10 @@ def _confined(w, psi2, V, h, wall_top, wall_bot, layer, per_layer=2, total=4, we
     well in a strong field (resonances) count as confined. At most `per_layer` states per layer and `total` per region, lowest first."""
     n = len(V)
     out, count = [], {}
+    vmax = float(np.max(V))
     for s in range(len(w)):
+        if w[s] >= vmax:
+            break                              # above every barrier of the region: not bound (and mesh-scale states)
         allowed = V < w[s] + 0.01          # small bumps (< 10 meV) do not split a zone
         if not allowed.any():
             continue
@@ -315,16 +365,23 @@ def schrodinger_poisson(st, r0, q, solve, tol=1e-6, max_outer=80):
         info["warnings"].append("Quantum mode: no quantum region found (no heterointerface). Set a region by hand.")
         info["converged"] = True
         return r0, info, []
-    big = [b - a + 1 for a, b in regs if b - a + 1 > MAX_CELLS]
+    big = [(a, b) for a, b in regs if b - a + 1 > MAX_CELLS]
     if big:
-        raise ValueError(f"The quantum region has {max(big)} mesh cells, more than {MAX_CELLS}: make it smaller "
-                         "(set the region by hand).")
+        for a, b in big:
+            info["warnings"].append(f"Quantum region {st['x'][a]:.0f}–{st['x'][b]:.0f} nm is too long to solve "
+                                    f"({b - a + 1} cells; at most {MAX_CELLS}, about 750 nm): it is left classical. "
+                                    "Set a shorter region by hand.")
+        regs = [r for r in regs if r not in big]
+        info["regions"] = [(float(st["x"][a] - st["h"][a] / 2), float(st["x"][b] + st["h"][b] / 2)) for a, b in regs]
+        if not regs:
+            info["converged"] = True
+            return r0, info, []
     phi = r0["phi"].copy()
     r = r0
     dmax = np.inf
     for it in range(1, max_outer + 1):
         terms, _ = solve_states(st, phi, regs, q)
-        r = solve(st, phi0=phi, qm=terms)
+        r = solve(st, phi0=phi, qm=terms, tol=1e-7)
         dmax = float(np.max(np.abs(r["phi"] - phi)))
         phi = r["phi"]
         info["outer"] = it

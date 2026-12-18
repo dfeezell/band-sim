@@ -184,6 +184,26 @@ def surface_state_charge(st, ss, phi0):
     return D * (e0 - ef), 0.0, None
 
 
+def _neutral_shift(st, phi, h, sig_cell, qm, ss):
+    """Uniform potential shift that makes a floating structure neutral as a whole (bisection; the total charge
+    falls monotonically as phi rises)."""
+    def total(c):
+        q = float(np.sum(h * charge(st, phi + c, qm)[0]) + np.sum(sig_cell))
+        if ss is not None:
+            q += surface_state_charge(st, ss, phi[0] + c)[0]
+        return q
+    lo, hi = -6.0, 6.0
+    if total(lo) <= 0 or total(hi) >= 0:
+        return 0.0
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        if total(mid) > 0:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
 def solve(st, phi0=None, tol=1e-9, max_iter=200, qm=None):
     x = st["x"] * 1e-9
     h = st["h"] * 1e-9
@@ -230,9 +250,11 @@ def solve(st, phi0=None, tol=1e-9, max_iter=200, qm=None):
         sub = np.zeros(n); sup = np.zeros(n)
         sub[1:] = gf
         sup[:-1] = gf
-        if phiT is None and phiB is None:
-            # floating structure: pin the mean potential softly so the system is not singular
-            diag = diag - 1e-12
+        floating = phiT is None and phiB is None
+        if floating:
+            # floating structure (no contact): the Jacobian is nearly singular along a uniform shift of phi. Regularize
+            # it, and fix the uniform level separately below by global charge neutrality.
+            diag = diag - 1e-6 * float(np.mean(gf))
         dphi = _thomas(sub, diag, sup, -R)
         big = np.max(np.abs(dphi))
         if big > vlim:
@@ -255,6 +277,10 @@ def solve(st, phi0=None, tol=1e-9, max_iter=200, qm=None):
                 lam *= 0.5
             dphi = lam * dphi
         phi = phi + dphi
+        if floating:
+            shift = _neutral_shift(st, phi, h, sig_cell, qm, ss)
+            phi = phi + shift
+            big = max(big, abs(shift))
         if big < tol:
             converged = True
             break

@@ -15,7 +15,7 @@ from .materials import VACUUM_VM
 from .poisson import solve
 from . import quantum as QM
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 
 
 def _clean(v):
@@ -203,7 +203,12 @@ def equilibrium(design, phi0=None):
     """Solve the design at thermal equilibrium; return plot arrays and tables (plain Python).
 
     phi0: optional starting potential (same mesh) for a warm start, as used by parameter sweeps."""
+    qset = QM.settings(design)
     st = build(design)
+    if qset.get("enabled"):
+        iv = QM.region_intervals(st, qset)
+        if iv:
+            st = build(design, refine=iv, hq=QM.H_QUANTUM)
     r = None
     if phi0 is not None and len(phi0) == len(st["x"]):
         r = solve(st, phi0=np.asarray(phi0, dtype=float))
@@ -211,7 +216,6 @@ def equilibrium(design, phi0=None):
             r = None
     if r is None:
         r = solve(st)
-    qset = QM.settings(design)
     qout = None
     if qset.get("enabled"):
         r_cl = r

@@ -116,7 +116,7 @@ def test_hemt_2deg():
     rc = solve(_ex("algan_gan_hemt.band.json", quantum=False))
     X = np.array(r["bands"]["x"])
     nq, nc = np.array(r["bands"]["n"]), np.array(rc["bands"]["n"])
-    assert abs(X[np.argmax(nc)] - x_if) < 0.2
+    assert abs(np.array(rc["bands"]["x"])[np.argmax(nc)] - x_if) < 0.2
     assert 0.4 < X[np.argmax(nq)] - x_if < 2.5
     assert nq.max() < 0.6 * nc.max()
 
@@ -193,3 +193,81 @@ def test_sweep_point_with_quantum_warm_start():
     b = json.loads(api.sweep_point(json.dumps(d), True))
     assert a["ok"] and b["ok"] and b["summary"]["quantum"]["converged"]
     assert b["summary"]["ns_total"] > a["summary"]["ns_total"]
+
+
+# --------------------------------------------------------------------------- audit regressions (2026-12-18)
+def _bulk(mat, typ, N, x=0.0, T=300, q=None):
+    lay = dict(kind="layer", name="a", material=mat, x=x, y=0, thickness=600, doping_type=typ, doping=N)
+    return dict(name="b", temperature=T, substrate=dict(material=mat, x=x), orientation=dict(theta=0),
+                top_contact=dict(type="ohmic"), bottom_contact=dict(type="ohmic"), stack=[lay],
+                quantum=q or dict(enabled=True, region="manual", x0=150, x1=450))
+
+
+@pytest.mark.parametrize("mat,typ,x", [("GaAs", "n", 0), ("GaAs", "p", 0), ("Si", "n", 0), ("Si", "p", 0),
+                                       ("Ge", "n", 0), ("GaN", "p", 0), ("AlAs", "n", 0), ("SiGe", "p", 0.3)])
+def test_wide_region_recovers_classical_dos(mat, typ, x):
+    """A wide quantum region in bulk gives the classical 3D density at the same potential (valley masses and
+    in-plane DOS masses consistent, mesh fine enough), with no dip at the region's edges."""
+    from band_sim import poisson, quantum as QM
+    d = _bulk(mat, typ, 1e19 if mat == "GaN" else 1e18, x)
+    st = build(d)
+    st = build(d, refine=QM.region_intervals(st, QM.settings(d)), hq=QM.H_QUANTUM)
+    r0 = poisson.solve(st)
+    r, info, _ = QM.schrodinger_poisson(st, r0, QM.settings(d), poisson.solve)
+    _, _, car = poisson.charge(st, r["phi"])
+    k = "n" if typ == "n" else "p"
+    for lo, hi in ((250, 350), (150, 160), (440, 450)):         # centre and both edges
+        sel = (st["x"] > lo) & (st["x"] < hi)
+        ratio = np.sum(r[k][sel] * st["h"][sel]) / np.sum(car[k][sel] * st["h"][sel])
+        assert ratio == pytest.approx(1.0, abs=0.06 if lo != 250 else 0.01), (lo, ratio)
+
+
+def test_low_temperature_inversion_layer_is_quantized():
+    """At 4 K every level starts above E_F + 15 kT; the solver must still move them down and drop the classical
+    charge (once a bug: the classical inversion charge stayed)."""
+    d = _ex("si_mos_inversion.band.json"); d["temperature"] = 4
+    r = solve(d)
+    dc = _ex("si_mos_inversion.band.json", quantum=False); dc["temperature"] = 4
+    assert r["summary"]["ns_total"] < 0.95 * solve(dc)["summary"]["ns_total"]
+    assert r["summary"]["quantum"]["E1"] < 0              # the occupied ground subband lies below E_F
+
+
+def _floating(t):
+    lay = lambda n, m, x, th: dict(kind="layer", name=n, material=m, x=x, y=0, thickness=th, doping_type="none", doping=0)
+    return dict(name="t", temperature=300, substrate=dict(material="GaAs", x=0), orientation=dict(theta=0),
+                top_contact=dict(type="free"), bottom_contact=dict(type="free"),
+                stack=[lay("b", "AlGaAs", 0.3, 30), lay("w", "GaAs", 0, t), lay("b2", "AlGaAs", 0.3, 30)])
+
+
+@pytest.mark.parametrize("t", [0.28, 0.5, 10, 100])
+def test_floating_undoped_structure_converges(t):
+    """Both surfaces free and no doping: the potential level is fixed by global neutrality (once never converged)."""
+    r = solve(_floating(t))
+    assert r["summary"]["ns_total"] == pytest.approx(r["summary"]["ps_total"], rel=1e-6)
+    d = _floating(t); d["quantum"] = {"enabled": True}
+    r = solve(d)
+    for s in r["bands"]["quantum"]["states"]:
+        assert -3 < s["E"] < 3                            # no mesh-scale states at absurd energies
+
+
+def test_too_long_region_warns_and_stays_classical():
+    d = _ex("si_mos_inversion.band.json", region="manual", x0=0, x1=505)
+    r = solve(d)
+    assert any("too long" in w for w in r["warnings"])
+    assert r["bands"]["quantum"]["states"] == []
+
+
+@pytest.mark.parametrize("T", [4, 77, 600, 1000])
+def test_examples_converge_at_extreme_temperatures(T):
+    for name in ("algan_gan_hemt.band.json", "ingan_mqw_led_cplane.band.json", "si_mos_inversion.band.json",
+                 "gaas_ingaas_qw.band.json"):
+        d = _ex(name); d["temperature"] = T
+        assert solve(d)["summary"]["quantum"]["converged"], (name, T)
+
+
+def test_mesh_refinement_changes_little():
+    out = []
+    for f in (1.0, 0.5):
+        d = _ex("ingan_mqw_led_cplane.band.json"); d["mesh"] = {"factor": f}
+        out.append(solve(d)["summary"]["quantum"]["transition"])
+    assert abs(out[0] - out[1]) < 0.002

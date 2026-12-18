@@ -91,8 +91,25 @@ def layer_material(lay, f, T, offsets="70:30", pol_set="romanov", zb_offsets="vm
     return M.alloy(lay["material"], x, y, T, offsets, pol_set, zb_offsets)
 
 
-def build(design):
-    """Return a dict of per-cell arrays and per-layer info."""
+def _refine(hs, start, intervals, hq):
+    """Split the cells of a layer (sizes hs, starting at depth `start`) that overlap one of the intervals (a, b) or
+    (a, b, h_max) into cells no larger than h_max (default hq, nm). Used inside Schrodinger quantum regions."""
+    out, x = [], start
+    for h in hs:
+        lim = min([iv[2] if len(iv) > 2 else hq for iv in intervals if x < iv[1] and x + h > iv[0]], default=None)
+        if lim is not None and h > lim:
+            k = int(np.ceil(h / lim - 1e-9))
+            out += [h / k] * k
+        else:
+            out.append(h)
+        x += h
+    return np.array(out)
+
+
+def build(design, refine=None, hq=0.2):
+    """Return a dict of per-cell arrays and per-layer info.
+
+    refine: depth intervals (nm) where the cells are made no larger than hq (the Schrodinger quantum regions)."""
     d = with_defaults(design)
     T = float(d["temperature"])
     layers = flatten(d["stack"])
@@ -127,6 +144,8 @@ def build(design):
         if graded:
             coarse = min(coarse, max(fine, 0.5 * mf))
         hs = _cell_sizes(t, fine, coarse)
+        if refine:
+            hs = _refine(hs, xpos, refine, hq)
         start = xpos
         for h in hs:
             xc = xpos + h / 2
