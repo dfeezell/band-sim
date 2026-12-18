@@ -271,3 +271,12 @@ def test_mesh_refinement_changes_little():
         d = _ex("ingan_mqw_led_cplane.band.json"); d["mesh"] = {"factor": f}
         out.append(solve(d)["summary"]["quantum"]["transition"])
     assert abs(out[0] - out[1]) < 0.002
+
+
+def test_channel_next_to_region_edge_shows_electrons():
+    """2DEG channels sitting near an artificial region edge (InP and AlSb HEMTs) still show their electron states."""
+    for name, layer in (("inp_ingaas_inalas_hemt", "InGaAs channel"), ("sb_inas_alsb_hemt", "InAs channel")):
+        d = _ex(f"{name}.band.json")
+        st = api.equilibrium(d)["bands"]["quantum"]["states"]
+        es = [s for s in st if s["kind"] == "e" and s["layer"] == layer]
+        assert es and es[0]["E"] < 0, name

@@ -314,6 +314,8 @@ def _confined(w, psi2, V, h, wall_top, wall_bot, layer, per_layer=2, total=4, we
             near |= xs < edge
         if not wall_bot:
             near |= xs > xs[-1] - edge
+        if wells:
+            near &= ~np.isin(layer, list(wells))    # a well layer next to the region edge is not "near the wall"
         if pw[near].sum() > 0.1:
             continue
         k = int((a + b - 1) // 2)
