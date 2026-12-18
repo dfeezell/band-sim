@@ -575,6 +575,48 @@ def test_quantum_toggle(app):
     assert not probs and not app.errors, "\n".join(probs + app.errors)
 
 
+WF_VIS = "document.getElementById('plot-bands').data.filter(t => t.legend === 'legend2' && t.showlegend !== false && t.visible === true).length"
+
+
+def test_wavefunction_toggles(app, tmp_path):
+    """Each quantum state can be hidden/shown from the states table and the plot legend; the choice survives a re-solve."""
+    app.load("inp_ingaas_inalas_hemt.band.json")
+    app.mark(); app.pg.check("#g-q-on"); app.wait_solved()
+    n = app.pg.locator("#qstates .wf-cb").count()
+    assert n >= 4 and app.pg.evaluate(WF_VIS) == n
+    # a tick in the table hides one state
+    app.pg.locator("#qstates .wf-cb").first.uncheck(); app.pg.wait_for_timeout(300)
+    assert app.pg.evaluate(WF_VIS) == n - 1
+    # quick buttons
+    app.pg.click("#qstates [data-wf=none]"); app.pg.wait_for_timeout(300)
+    assert app.pg.evaluate(WF_VIS) == 0 and app.pg.locator("#qstates .wf-cb:checked").count() == 0
+    app.pg.click("#qstates [data-wf=e]"); app.pg.wait_for_timeout(300)
+    ne = app.pg.evaluate("S.res.bands.quantum.states.filter(s => s.kind === 'e').length")
+    assert 0 < ne < n and app.pg.evaluate(WF_VIS) == ne
+    app.pg.click("#qstates [data-wf=all]"); app.pg.wait_for_timeout(300)
+    assert app.pg.evaluate(WF_VIS) == n
+    # legend: click hides, double-click shows one state alone, double-click again shows all
+    item = app.pg.locator("#plot-bands g.legend2 g.traces").nth(1)
+    item.click(); app.pg.wait_for_timeout(900)
+    assert app.pg.evaluate(WF_VIS) == n - 1 and app.pg.locator("#qstates .wf-cb:checked").count() == n - 1
+    item = app.pg.locator("#plot-bands g.legend2 g.traces").nth(2)
+    item.dblclick(); app.pg.wait_for_timeout(900)
+    assert app.pg.evaluate(WF_VIS) == 1
+    # survives a re-solve (temperature change)
+    app.mark(); app.pg.fill("#g-temp", "310"); app.pg.press("#g-temp", "Tab"); app.wait_solved()
+    assert app.pg.evaluate(WF_VIS) == 1
+    app.pg.locator("#plot-bands g.legend2 g.traces").nth(2).dblclick(); app.pg.wait_for_timeout(900)
+    assert app.pg.evaluate(WF_VIS) == app.pg.locator("#qstates .wf-cb").count()
+    probs = app.check("wavefunction toggles")
+    # a new structure shows every state again
+    app.pg.click("#qstates [data-wf=none]"); app.pg.wait_for_timeout(300)
+    app.load("ingan_mqw_led_cplane.band.json")
+    app.mark(); app.pg.check("#g-q-on"); app.wait_solved()
+    assert app.pg.evaluate(WF_VIS) == app.pg.locator("#qstates .wf-cb").count() > 0
+    app.pg.locator("#plot-bands").screenshot(path=str(tmp_path / "wf.png"))
+    assert not probs and not app.errors, "\n".join(probs + app.errors)
+
+
 def test_every_example_with_quantum(app):
     """Every example with Schrodinger-Poisson on: converges, plots and the states table stay clean."""
     probs = []

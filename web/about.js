@@ -111,7 +111,9 @@ m<sub>z</sub> = 3m<sub>l</sub>m<sub>t</sub>/(m<sub>t</sub> + 2m<sub>l</sub>). He
 effective-mass model: no valence-band mixing (k·p), no nonparabolicity, no exciton binding (about 10–30 meV in InGaN wells),
 and the nitrides have one hole band.</p>
 <p><b>What is shown.</b> On the band diagram each bound state is drawn at its energy with its probability density |ψ|² (electrons
-upward, holes downward; the <i>Wavefunctions</i> box hides them), the lowest two per well and band. The <i>Quantum states</i> card lists
+upward, holes downward; the <i>Wavefunctions</i> box hides them all), the lowest two per well and band. Each state has its own entry in the
+legend under the diagram: click it to hide or show that state, double-click to show it alone (double-click again for all). The ticks in the
+<i>Plot</i> column of the states table, and its All / None / Electrons only / Holes only buttons, do the same. The <i>Quantum states</i> card lists
 the states with their energy, sheet density and centroid, and for every type-I quantum well its lowest transition e1–h1 (energy,
 wavelength and electron–hole overlap |⟨ψ<sub>e</sub>|ψ<sub>h</sub>⟩|², which sets the radiative rate). A state counts as bound when the potential,
 not the edge of the region, holds it; quasi-bound states of a well in a strong field are included. The Sweep tab can plot the

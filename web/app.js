@@ -53,7 +53,7 @@ function millerTheta(h, k, l) {
   return l > 0 ? t : 180 - t;
 }
 
-const S = { py: null, api: null, cat: [], mat: {}, design: null, sel: null, hist: [], fut: [], res: null, lastPush: 0, timer: null, collapsed: new Set() };
+const S = { py: null, api: null, cat: [], mat: {}, design: null, sel: null, hist: [], fut: [], res: null, lastPush: 0, timer: null, collapsed: new Set(), wfHidden: new Set() };
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -142,6 +142,7 @@ function setDesign(d, hist = true) {
   for (const k of ["substrate", "orientation", "polarization", "top_contact", "bottom_contact"]) S.design[k] = Object.assign({}, b[k], d[k] || {});
   if (!d.stack) S.design.stack = b.stack;
   S.sel = S.design.stack.length ? [0] : null;
+  S.wfHidden.clear();                    // a new structure: every wavefunction shown again
   afterLoad();
   resetTabs();
 }
@@ -524,6 +525,11 @@ function solveNow() {
   }
 }
 /** Table of quantized states and of the lowest interband transition in each quantum well. */
+/** Stable id of a quantum state across re-solves: its name, layer and how many same-named states come before it. */
+function qKeys(states) {
+  const seen = {};
+  return states.map((t) => { const k = t.kind + "|" + t.name + "|" + t.layer; seen[k] = (seen[k] || 0) + 1; return k + "|" + seen[k]; });
+}
 function renderQStates() {
   const box = $("#qstates"), Q = S.res.bands.quantum;
   $("#card-q").classList.toggle("hidden", !Q);
@@ -536,11 +542,54 @@ function renderQStates() {
       + `</tbody></table>`;
   }
   if (Q.states.length) {
-    h += `<table><thead><tr><th>State</th><th>Layer</th><th class="r">E − E<sub>F</sub> (eV)</th><th class="r">Sheet density (cm⁻²)</th><th class="r">Centroid (nm)</th></tr></thead><tbody>`
-      + Q.states.map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(t.layer)}</td><td class="r">${fmt(t.E, 4)}</td><td class="r">${t.density > 1 ? sci(t.density) : "< 1"}</td><td class="r">${t.centroid.toFixed(1)}</td></tr>`).join("")
+    const keys = qKeys(Q.states);
+    const kinds = new Set(Q.states.map((t) => t.kind));
+    h += `<div class="qhead qwf">Plot wavefunctions: <button data-wf="all">All</button><button data-wf="none">None</button>`
+      + (kinds.has("e") ? `<button data-wf="e">Electrons only</button>` : "") + (kinds.has("h") ? `<button data-wf="h">Holes only</button>` : "")
+      + `<span class="hint">or tick states below</span></div>`;
+    h += `<table><thead><tr><th title="Show this state's |ψ|² on the band diagram">Plot</th><th>State</th><th>Layer</th><th class="r">E − E<sub>F</sub> (eV)</th><th class="r">Sheet density (cm⁻²)</th><th class="r">Centroid (nm)</th></tr></thead><tbody>`
+      + Q.states.map((t, i) => `<tr><td><input type="checkbox" class="wf-cb" data-k="${esc(keys[i])}"${S.wfHidden.has(keys[i]) ? "" : " checked"}></td><td>${esc(t.name)}</td><td>${esc(t.layer)}</td><td class="r">${fmt(t.E, 4)}</td><td class="r">${t.density > 1 ? sci(t.density) : "< 1"}</td><td class="r">${t.centroid.toFixed(1)}</td></tr>`).join("")
       + `</tbody></table>`;
   } else h += `<div class="qhead">No bound states in the quantum regions.</div>`;
   box.innerHTML = h;
+  box.querySelectorAll(".wf-cb").forEach((cb) => cb.addEventListener("change", () => {
+    if (cb.checked) S.wfHidden.delete(cb.dataset.k); else S.wfHidden.add(cb.dataset.k);
+    if (cb.checked && !$("#o-wf").checked) $("#o-wf").checked = true;
+    plotBands();
+  }));
+  box.querySelectorAll("[data-wf]").forEach((bt) => bt.addEventListener("click", () => {
+    const m = bt.dataset.wf, keys = qKeys(Q.states);
+    Q.states.forEach((t, i) => { if (m === "all" || m === t.kind) S.wfHidden.delete(keys[i]); else S.wfHidden.add(keys[i]); });
+    if (m !== "none") $("#o-wf").checked = true;
+    renderQStates(); plotBands();
+  }));
+}
+/** The wavefunction legend sits under the band diagram: make the plot taller by its height so the diagram keeps its size. */
+function fitWfLegend() {
+  const el = $("#plot-bands"), lg = el.querySelector("g.legend2");
+  const want = Math.round(470 + (lg ? lg.getBBox().height + 6 : 0));
+  if (Math.abs(el.offsetHeight - want) > 3) { el.style.height = want + "px"; Plotly.Plots.resize(el); }
+}
+/** Clicks on a state in the wavefunction legend: update the hidden set ourselves, so the choice survives a re-solve. */
+function bindWfLegend() {
+  const el = $("#plot-bands");
+  if (el._wfBound) return;
+  el._wfBound = true;
+  const handle = (ev, only) => {
+    const t = ev.data[ev.curveNumber];
+    if (!t || t.legend !== "legend2" || !t.meta) return true;
+    const Q = S.res && S.res.bands.quantum;
+    if (!Q) return true;
+    const keys = qKeys(Q.states);
+    if (only) {
+      const shownOnly = keys.every((k) => (k === t.meta) !== S.wfHidden.has(k));
+      keys.forEach((k) => { if (shownOnly || k === t.meta) S.wfHidden.delete(k); else S.wfHidden.add(k); });   // again: all back
+    } else if (S.wfHidden.has(t.meta)) S.wfHidden.delete(t.meta); else S.wfHidden.add(t.meta);
+    renderQStates(); plotBands();
+    return false;
+  };
+  el.on("plotly_legendclick", (ev) => handle(ev, false));
+  el.on("plotly_legenddoubleclick", (ev) => handle(ev, true));
 }
 function renderKpis() {
   const s = S.res.summary;
@@ -653,8 +702,11 @@ function plotBands() {
     // amplitude: 4.5 % of the energy range on the plot
     const fin = (a) => a.filter((v) => v !== null && isFinite(v));
     const lo = Math.min(...fin(B.Ev)), hi = Math.max(...fin(B.Ec)), A = 0.045 * Math.max(hi - lo, 0.5);
-    const first = { e: true, h: true };
-    Qd.states.forEach((st) => {
+    const keys = qKeys(Qd.states);
+    const labs = Qd.states.map((st) => `${esc(st.name)} · ${esc(st.layer)}`);
+    labs.forEach((l, i) => { if (labs.filter((m) => m === l).length > 1) labs[i] = l + ` (${Qd.states[i].centroid.toFixed(0)} nm)`; });
+    Qd.states.forEach((st, si) => {
+      const vis = S.wfHidden.has(keys[si]) ? "legendonly" : true;
       const up = st.kind === "e" ? 1 : -1;
       // trim the tails below 0.1 % of the peak
       let a = st.psi2.findIndex((v) => v > 1e-3), b = st.psi2.length - 1 - [...st.psi2].reverse().findIndex((v) => v > 1e-3);
@@ -662,11 +714,12 @@ function plotBands() {
       const X = [], Y = [];
       for (let i = a; i <= b; i++) { X.push(st.x[i] * sc); Y.push(st.E + up * A * st.psi2[i]); }
       const col = st.kind === "e" ? (st.band === "lh" ? "#4dabf7" : "#1971c2") : (st.band === "lh" ? "#f59f00" : "#c92a2a");
-      tr.push({ x: [X[0], X[X.length - 1]], y: [st.E, st.E], mode: "lines", line: { color: col, width: 1, dash: "dot" }, showlegend: false, legendgroup: "wf" + st.kind, hoverinfo: "skip" });
-      tr.push({ x: X, y: Y, mode: "lines", line: { color: col, width: 1.4 }, legendgroup: "wf" + st.kind, showlegend: first[st.kind],
-        name: st.kind === "e" ? "Electron states |ψ|²" : "Hole states |ψ|²",
+      // each state is its own entry in a second legend under the plot: click hides or shows it, double-click shows it alone
+      const grp = "wf:" + keys[si];
+      tr.push({ x: [X[0], X[X.length - 1]], y: [st.E, st.E], mode: "lines", line: { color: col, width: 1, dash: "dot" }, showlegend: false, legendgroup: grp, legend: "legend2", visible: vis, hoverinfo: "skip", meta: keys[si] });
+      tr.push({ x: X, y: Y, mode: "lines", line: { color: col, width: 1.4 }, legendgroup: grp, legend: "legend2", visible: vis, meta: keys[si],
+        name: labs[si],
         hovertemplate: `${esc(st.name)} in ${esc(st.layer)}: E − E<sub>F</sub> = ${fmt(st.E, 4)} eV<extra></extra>` });
-      first[st.kind] = false;
     });
   }
   if ($("#o-vac").checked) tr.push({ x: xs, y: B.vacuum, name: "E<sub>vac</sub>", line: { color: "#868e96", width: 1.4, dash: "dashdot" }, hovertemplate: "%{y:.3f} eV" });
@@ -677,6 +730,9 @@ function plotBands() {
   }
   const lay = baseLayout("Energy (eV)", um);
   if (rng) lay.xaxis.range = rng;
+  if (tr.some((t) => t.legend === "legend2"))
+    lay.legend2 = { orientation: "h", x: 0, xanchor: "left", y: -0.16, yanchor: "top", font: { size: 11 }, itemclick: "toggle", itemdoubleclick: "toggleothers",
+      title: { text: "Wavefunctions |ψ|² (click to hide/show, double-click to show one):", side: "top", font: { size: 11, color: "#495057" } } };
   shadeShapes(lay, sc);
   if (g) {
     const left = rng ? rng[0] : -0.1 * xs[xs.length - 1];
@@ -685,7 +741,7 @@ function plotBands() {
     lay.annotations.push({ x: left / 2, y: 1, xref: "x", yref: "paper", yanchor: "top", showarrow: false, text: esc(g.metal || "metal"), font: { size: 11, color: "#343a40" } });
     if (!rng) lay.xaxis.range = [left, xs[xs.length - 1]];
   }
-  react("plot-bands", tr, lay);
+  react("plot-bands", tr, lay).then(() => { bindWfLegend(); fitWfLegend(); });
   // ---- carriers
   const showC = $("#o-carriers").checked, showF = $("#o-field").checked;
   $("#card-carriers").classList.toggle("hidden", !showC);
