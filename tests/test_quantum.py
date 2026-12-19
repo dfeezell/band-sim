@@ -323,3 +323,18 @@ def test_density_continuous_across_region_edges():
     xc, pc = np.array(rc["bands"]["x"]), np.array(rc["bands"]["p"])
     k, kc = int(np.argmin(abs(x - 138))), int(np.argmin(abs(xc - 138)))
     assert 0.2 < p[k] / pc[kc] < 5
+
+
+def test_density_smooth_at_quantum_classical_edge_and_in_deep_wells():
+    """c-plane LED: the quantum density joins the classical n-GaN density smoothly at the region's outer edge, and
+    holes in wells deep in the depletion region have no layer-shaped steps (all their subbands are counted)."""
+    B = api.equilibrium(_ex("ingan_mqw_led_cplane.band.json"))["bands"]
+    x, n = np.array(B["x"]), np.array(B["n"])
+    end = B["quantum"]["regions"][-1][1]
+    i = int(np.searchsorted(x, end))
+    assert abs(np.log10(n[i] / n[i - 1])) < 0.3
+    B = api.equilibrium(_ex("ingan_mqw_led_semipolar.band.json"))["bands"]
+    x, p = np.array(B["x"]), np.array(B["p"])
+    for a, b in ((141, 149), (154, 162)):                   # wells 2 and 3: no jump above 4x between cells
+        sel = (x > a) & (x < b) & (p > 1e-30)
+        assert np.max(np.abs(np.diff(np.log10(p[sel])))) < 0.6

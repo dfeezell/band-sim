@@ -35,7 +35,7 @@ NC1 = 2.50938e25           # m^-3: 2 (m0 kT / 2 pi hbar^2)^1.5 at 300 K (effecti
 BLEND = 2.0               # nm: densities of two neighbouring regions are blended over this distance each side of the cut
 PAD = 6.0                 # nm of padding beyond each artificial region edge (solved, its density not used)
 H_QUANTUM = 0.2           # nm: largest cell inside a quantum region (resolves heavy holes at 300 K; see the audit)
-STATE_CUT = 15.0          # subbands up to E_F + 15 kT are counted in the density
+STATE_CUT = 25.0          # subbands up to 25 kT above E_F (and above the lowest band edge) are counted; continuum above classical
 
 QDEFAULTS = dict(enabled=False, region="auto", x0=None, x1=None, margin=MARGIN, electrons=True, holes=True)
 
@@ -223,21 +223,17 @@ def solve_states(st, phi, regs, q):
             i1 += 1
         idx = np.arange(i0, i1 + 1)
         core = (idx >= c0) & (idx <= c1)
-        # Where two regions meet, their densities are blended over BLEND nm each side of the shared edge (weights
-        # add up to one), so the carrier density stays continuous across the cut.
+        # At an artificial edge the quantum density is blended over BLEND nm on each side with what lies beyond:
+        # the neighbouring region's quantum density, or the classical density outside the regions (weights add up
+        # to one), so the carrier density stays continuous across the cut.
         wgt = core.astype(float)
         xc = st["x"][idx]
-        for k, (e0, e1) in enumerate(regs):
-            if k == ri:
-                continue
-            if e1 + 1 == c0:                                     # neighbour above: shared face at the top of the core
-                xe = st["x"][c0] - st["h"][c0] / 2
-                s_ = xc - xe
-                wgt = np.where(np.abs(s_) < BLEND, np.clip(0.5 + s_ / (2 * BLEND), 0, 1), wgt)
-            if e0 - 1 == c1:                                     # neighbour below
-                xe = st["x"][c1] + st["h"][c1] / 2
-                s_ = xe - xc
-                wgt = np.where(np.abs(s_) < BLEND, np.clip(0.5 + s_ / (2 * BLEND), 0, 1), wgt)
+        if c0 > 0 and st["mats"][c0 - 1]["crystal"] != "amorph":       # artificial top edge
+            s_ = xc - (st["x"][c0] - st["h"][c0] / 2)
+            wgt = np.where(np.abs(s_) < BLEND, np.clip(0.5 + s_ / (2 * BLEND), 0, 1), wgt)
+        if c1 < ncell - 1 and st["mats"][c1 + 1]["crystal"] != "amorph":   # artificial bottom edge
+            s_ = (st["x"][c1] + st["h"][c1] / 2) - xc
+            wgt = np.where(np.abs(s_) < BLEND, np.clip(0.5 + s_ / (2 * BLEND), 0, 1), wgt)
         use = wgt > 0
         h = st["h"][idx]
         ph = phi[idx]
@@ -256,6 +252,7 @@ def solve_states(st, phi, regs, q):
             wells_here = _well_layers(st, kind) & set(int(v) for v in st["layer"][idx[core]])
             if not wells_here and vmin > 20 * kT:
                 continue                         # no well and no carriers of this kind here: nothing to quantize
+            terms.append(dict(kind=kind, idx=idx[use], cover=wgt[use]))      # share of the classical density replaced
             for lab, (E, mz, md) in arrs.items():
                 if not np.any(md > 0):
                     continue
@@ -279,7 +276,11 @@ def solve_states(st, phi, regs, q):
                     sets = [(w, psi2, 0.5), (w2, p22, 0.5)]
                 # subbands up to E_F + 15 kT, and always the lowest three: when every level starts above that cutoff
                 # (low temperature, levels pushed up by confinement) they must still be able to move down to E_F
-                ecut = max(STATE_CUT * kT, float(w[min(2, len(w) - 1)]) + 1e-9)
+                # every subband up to 15 kT above E_F and up to 15 kT above this valley's lowest edge in the region:
+                # far below E_F (a well deep in a depletion region) the well's own bound states still all count as
+                # subbands, so the classical continuum below only starts where it is a negligible share
+                vlo = float(np.min(V[core & (md > 0)]))
+                ecut = max(STATE_CUT * kT, vlo + STATE_CUT * kT, float(w[min(2, len(w) - 1)]) + 1e-9)
                 for ws, ps2, wt in sets:
                     keep = np.nonzero(ws < ecut)[0]
                     A = wt * ps2[keep] * 1e9 * (md * DOS2D * kT)[None, :]      # m^-3 per unit of ln(1+e^eta)
@@ -418,12 +419,15 @@ def _confined(w, psi2, V, h, wall_top, wall_bot, layer, per_layer=2, total=4, we
 
 def apply_terms(terms, phi, kT, n, p, dn, dp):
     """Replace the classical densities in the quantum regions (in place). n, p, dn, dp: cell arrays."""
-    for t in terms:                     # first clear every cell a term covers (blended regions overlap) ...
-        if t["kind"] == "e":
-            n[t["idx"]] = 0.0; dn[t["idx"]] = 0.0
-        else:
-            p[t["idx"]] = 0.0; dp[t["idx"]] = 0.0
+    cov = {"e": np.zeros(len(n)), "h": np.zeros(len(n))}
+    for t in terms:                     # first remove the share of the classical density the regions replace ...
+        if "cover" in t:
+            cov[t["kind"]][t["idx"]] += t["cover"]
+    ke, kh = 1.0 - np.minimum(cov["e"], 1.0), 1.0 - np.minimum(cov["h"], 1.0)
+    n *= ke; dn *= ke; p *= kh; dp *= kh
     for t in terms:                     # ... then add the subbands and tails
+        if "cover" in t:
+            continue
         idx = t["idx"]
         d = phi[idx] - t["phiref"]
         if "tail" in t:
