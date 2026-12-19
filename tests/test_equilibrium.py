@@ -393,8 +393,9 @@ def test_gauss_law_at_interface():
     e1, e2 = r["layers"][0]["eps"], r["layers"][1]["eps"]
     E1 = E[(x > 1) & (x < 9)].mean(); E2 = E[(x > 11) & (x < 29)].mean()
     assert (e2 * E2 - e1 * E1) * EPS0 == pytest.approx(sig * Q * 1e4, rel=1e-6)
-    i = np.nonzero(np.diff(x) == 0)[0][0]               # one-sided values at the interface
-    assert E[i + 1] / E[i] == pytest.approx(e1 / e2, rel=1e-9) or abs(E[i]) < 1
+    i = np.nonzero(np.diff(x) == 0)[0][0]               # one-sided values at the interface: the whole jump is there
+    assert (e2 * E[i + 1] - e1 * E[i]) * EPS0 == pytest.approx(sig * Q * 1e4, rel=1e-6)
+    assert E[i] == pytest.approx(E1, rel=1e-6) and E[i + 1] == pytest.approx(E2, rel=1e-6)
 
 
 def test_mass_action_and_builtin_voltage():

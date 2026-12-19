@@ -15,7 +15,7 @@ from .materials import VACUUM_VM
 from .poisson import solve
 from . import quantum as QM
 
-VERSION = "0.3.11"
+VERSION = "0.3.12"
 
 
 def _clean(v):
@@ -293,7 +293,10 @@ def equilibrium(design, phi0=None):
     FX, FE = [xf[0]], [E_face[0]]
     for k in range(len(D_int)):
         if st["layer"][k] != st["layer"][k + 1]:
-            FX += [xf[k + 1], xf[k + 1]]; FE += [D_int[k] / epsc[k], D_int[k] / epsc[k + 1]]
+            # the solver spreads an interface sheet charge over the two cells next to it (half in each), so the face
+            # carries the mid value of D; the plot shows the jump at the interface itself: D -/+ sigma/2 either side
+            sh = 0.5 * float(r["sig_int"][k])
+            FX += [xf[k + 1], xf[k + 1]]; FE += [(D_int[k] - sh) / epsc[k], (D_int[k] + sh) / epsc[k + 1]]
         else:
             FX.append(xf[k + 1]); FE.append(E_face[k + 1])
     FX.append(xf[-1]); FE.append(E_face[-1])
