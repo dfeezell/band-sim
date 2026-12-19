@@ -259,13 +259,17 @@ def solve(st, phi0=None, tol=1e-9, max_iter=200, qm=None):
         big = np.max(np.abs(dphi))
         if big > vlim:
             dphi = np.clip(dphi, -vlim, vlim)
-        if ss is not None and big > tol:
-            # surface states make the top-cell charge a steep Fermi step: backtrack on the residual norm
+        if (ss is not None or (big > vlim and it > 25)) and big > tol:
+            # surface states make the top-cell charge a steep Fermi step, and clipped steps that have not settled after
+            # 25 iterations (deep acceptors frozen out at low T) can cycle between two states: backtrack on the residual
             def resid(ph):
                 rr = h * charge(st, ph, qm)[0] + sig_cell
-                rr[0] += surface_state_charge(st, ss, ph[0])[0]
+                if ss is not None:
+                    rr[0] += surface_state_charge(st, ss, ph[0])[0]
                 rr[:-1] += gf * (ph[1:] - ph[:-1])
                 rr[1:] -= gf * (ph[1:] - ph[:-1])
+                if phiT is not None:
+                    rr[0] -= gT * (ph[0] - phiT)
                 if phiB is not None:
                     rr[-1] -= gB * (ph[-1] - phiB)
                 return np.linalg.norm(rr)

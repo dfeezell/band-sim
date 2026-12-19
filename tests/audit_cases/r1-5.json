@@ -1,0 +1,122 @@
+{
+ "name": "audit r1-5",
+ "temperature": 300,
+ "substrate": {
+  "material": "GaN",
+  "x": 0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 180
+ },
+ "top_contact": {
+  "type": "schottky",
+  "barrier": 1.0
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "L0",
+   "material": "AlGaN",
+   "x": 0.2,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 36.9,
+   "doping_type": "n",
+   "doping": 3.250008077221122e+17,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L1",
+   "material": "GaN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 3.4,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L2",
+   "material": "InGaN",
+   "x": 0.19,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 52.1,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L3",
+   "material": "GaN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 7.1,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L4",
+   "material": "InGaN",
+   "x": 0.07,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 2.9,
+   "doping_type": "n",
+   "doping": 5.499906632125387e+17,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L5",
+   "material": "AlGaN",
+   "x": 0.25,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 5.7,
+   "doping_type": "p",
+   "doping": 2.3813823517799516e+16,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "buffer",
+   "material": "GaN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 300,
+   "doping_type": "none",
+   "doping": 1e+17,
+   "Ea": null,
+   "relaxed": false
+  }
+ ],
+ "quantum": {
+  "enabled": false
+ }
+}

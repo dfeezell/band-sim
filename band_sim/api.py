@@ -15,7 +15,7 @@ from .materials import VACUUM_VM
 from .poisson import solve
 from . import quantum as QM
 
-VERSION = "0.3.8"
+VERSION = "0.3.9"
 
 
 def _clean(v):
@@ -199,6 +199,28 @@ def _depletion(st, r, fphi, X, Ec0, Ev0):
     return out
 
 
+def _solve_cold(design, st, r, iv):
+    """Low temperature: carrier and ionized-dopant derivatives are tiny (deep levels frozen out), so Newton from the
+    neutral guess can cycle. Continue in temperature from 300 K instead, each solution starting the next."""
+    T = float(st["T"])
+    temps = []
+    t = 300.0
+    while t > T * 1.05:
+        temps.append(t)
+        t *= 0.8
+    phi = None
+    for t in temps + [T]:
+        d = dict(design, temperature=t)
+        s_t = st if t == T else (build(d, refine=iv, hq=QM.H_QUANTUM) if iv else build(d))
+        if len(s_t["x"]) != len(st["x"]):
+            return r
+        rt = solve(s_t, phi0=phi) if phi is not None else solve(s_t)
+        if not rt["converged"] and t != T:
+            return r
+        phi = rt["phi"]
+    return rt if rt["converged"] else r
+
+
 def equilibrium(design, phi0=None):
     """Solve the design at thermal equilibrium; return plot arrays and tables (plain Python).
 
@@ -215,7 +237,9 @@ def equilibrium(design, phi0=None):
         if not r["converged"]:
             r = None
     if r is None:
-        r = solve(st)
+        r = solve(st, max_iter=80 if float(st["T"]) < 250.0 else 200)
+    if not r["converged"] and float(st["T"]) < 250.0:
+        r = _solve_cold(design, st, r, iv if qset.get("enabled") else None)
     qout = None
     if qset.get("enabled"):
         r_cl = r

@@ -1,0 +1,135 @@
+{
+ "name": "audit r1-28",
+ "temperature": 300,
+ "substrate": {
+  "material": "GaN",
+  "x": 0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 180
+ },
+ "top_contact": {
+  "type": "free"
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "L0",
+   "material": "AlGaN",
+   "x": 0.32,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 32.3,
+   "doping_type": "n",
+   "doping": 1.9872054227569388e+16,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L1",
+   "material": "InGaN",
+   "x": 0.06,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 6.5,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L2",
+   "material": "InGaN",
+   "x": 0.19,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 10.7,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L3",
+   "material": "InGaN",
+   "x": 0.14,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 49.2,
+   "doping_type": "p",
+   "doping": 2.2154919144757824e+16,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L4",
+   "material": "AlN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 3.0,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L5",
+   "material": "InGaN",
+   "x": 0.18,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 6.5,
+   "doping_type": "n",
+   "doping": 2.612223229645268e+16,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L6",
+   "material": "GaN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 10.3,
+   "doping_type": "p",
+   "doping": 9.648487491228586e+16,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "buffer",
+   "material": "GaN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 300,
+   "doping_type": "none",
+   "doping": 1e+17,
+   "Ea": null,
+   "relaxed": false
+  }
+ ],
+ "quantum": {
+  "enabled": false
+ }
+}

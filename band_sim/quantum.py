@@ -34,6 +34,7 @@ MAX_CELLS = 1500
 NC1 = 2.50938e25           # m^-3: 2 (m0 kT / 2 pi hbar^2)^1.5 at 300 K (effective DOS for unit mass)
 BLEND = 2.0               # nm: densities of two neighbouring regions are blended over this distance each side of the cut
 PAD = 6.0                 # nm of padding beyond each artificial region edge (solved, its density not used)
+SNAP = 10.0               # nm: a region this close to the surface or the substrate is extended to it
 H_QUANTUM = 0.2           # nm: largest cell inside a quantum region (resolves heavy holes at 300 K; see the audit)
 STATE_CUT = 25.0          # subbands up to 25 kT above E_F (and above the lowest band edge) are counted; continuum above classical
 
@@ -115,35 +116,46 @@ def regions(st, q):
         nL = len(L)
         ec = np.array([l["mid"]["Ec"] for l in L]); ev = np.array([l["mid"]["Ev"] for l in L])
         rel = [abs(ec[k + 1] - ec[k]) > 0.05 or abs(ev[k + 1] - ev[k]) > 0.05 for k in range(nL - 1)]
-        # interfaces bounding each layer: a layer between two of them is split at its middle, unless it is a well
-        # (lower E_c or higher E_v than both neighbours) or thin (coupled wells): then the two windows merge
-        ext_top, ext_bot, joint = {}, {}, set()
-        for li in range(nL):
-            t = L[li]["thickness"]
-            up = li > 0 and rel[li - 1]
-            dn = li < nL - 1 and rel[li]
-            reach = min(M, t / 2) if (up and dn) else min(M, t)
-            well = up and dn and ((ec[li] < ec[li - 1] - 0.05 and ec[li] < ec[li + 1] - 0.05) or
-                                  (ev[li] > ev[li - 1] + 0.05 and ev[li] > ev[li + 1] + 0.05))
-            if well and t <= 50.0:
-                reach = t / 2                    # a quantum well up to 50 nm wide is always inside one region
-            ext_top[li] = ext_bot[li] = reach
-            if up and dn and t / 2 <= max(M, reach):
-                if well or t <= 5.0:
-                    joint.add(li)
-        for k in range(nL - 1):
-            if rel[k]:
-                x = L[k]["end"]
-                wins.append([x - ext_bot[k], x + ext_top[k + 1], k, k + 1])
+        # Heterointerfaces split the stack into slabs (one or more layers: an interface that only changes doping, or
+        # composition a little, is not a cut). Each window reaches M nm from its interface into the slabs on both
+        # sides, or half way across a slab between two heterointerfaces (all of the way to the surface or the
+        # substrate). A slab between two heterointerfaces that is a quantum well (lowest E_c or highest E_v below /
+        # above both outer neighbours) up to 50 nm wide, or thin (coupled wells), joins the two windows into one.
+        ks = [k for k in range(nL - 1) if rel[k]]
+        joint = set()                            # index j: the slab between heterointerfaces ks[j-1] and ks[j]
+        for j in range(1, len(ks)):
+            a_, b_ = ks[j - 1] + 1, ks[j]        # layers of the slab
+            t = L[b_]["end"] - L[a_]["start"]
+            lo_c, hi_v = ec[a_:b_ + 1].min(), ev[a_:b_ + 1].max()
+            well = ((lo_c < ec[a_ - 1] - 0.05 and lo_c < ec[b_ + 1] - 0.05) or
+                    (hi_v > ev[a_ - 1] + 0.05 and hi_v > ev[b_ + 1] + 0.05))
+            if (well and t <= 50.0) or (t <= 5.0 and t / 2 <= M):
+                joint.add(j)
+        for j, k in enumerate(ks):
+            x = L[k]["end"]
+            up = min(M, (x - L[ks[j - 1]]["end"]) / 2) if j > 0 else min(M, x)
+            dn = min(M, (L[ks[j + 1]]["end"] - x) / 2) if j + 1 < len(ks) else min(M, total - x)
+            if j in joint:
+                up = (x - L[ks[j - 1]]["end"]) / 2       # a quantum well: always whole inside one region
+            if j + 1 in joint:
+                dn = (L[ks[j + 1]]["end"] - x) / 2
+            wins.append([x - up, x + dn, j])
     wins.sort()
     merged = []
     for w in wins:
         if merged and (w[0] < merged[-1][1] - 1e-9 or (abs(w[0] - merged[-1][1]) < 1e-9 and
-                                                       (len(w) < 4 or w[2] in joint))):
+                                                       (len(w) < 3 or w[2] in joint))):
             merged[-1][1] = max(merged[-1][1], w[1])
         else:
             merged.append(list(w))
     merged = [(max(0.0, a[0]), min(total, a[1])) for a in merged]
+    if q.get("region") != "manual":
+        # a window that stops a few nm short of the surface or the substrate leaves a thin classical slab, where
+        # carriers held at the surface (polarization charge, Fermi pinning) would be cut off: extend it to the end
+        if merged and merged[0][0] < SNAP:
+            merged[0] = (0.0, merged[0][1])
+        if merged and merged[-1][1] > total - SNAP:
+            merged[-1] = (merged[-1][0], total)
     out = []
     for a, b in merged:
         idx = np.nonzero((xc >= a) & (xc <= b))[0]
@@ -217,6 +229,32 @@ def solve_states(st, phi, regs, q):
     kT = KB_EV * st["T"]
     terms, shown = [], []
     ncell = len(st["x"])
+    # Which regions quantize each carrier kind: those with a well for it or carriers near E_F, and also their direct
+    # neighbours across an artificial cut. Otherwise the bound states' tunnelling tails, which reach past the cut,
+    # would be blended into the neighbour's classical density there, which can be many decades lower: a jump.
+    want = {}
+    for kind in ("e", "h"):
+        for ri, (c0, c1) in enumerate(regs):
+            arrs = _band_arrays(st, c0, c1, kind)
+            if not arrs:
+                want[ri, kind] = None
+                continue
+            ph = phi[c0:c1 + 1]
+            vm = min(float(np.min((E - ph if kind == "e" else ph - E)[md > 0])) if np.any(md > 0) else np.inf
+                     for E, mz, md in arrs.values())
+            wl = _well_layers(st, kind) & set(int(v) for v in st["layer"][c0:c1 + 1])
+            want[ri, kind] = bool(wl) or vm <= 20 * kT
+    def quantize(ri, kind):
+        if want.get((ri, kind)) is None:
+            return False
+        if want[ri, kind]:
+            return True
+        for rj in (ri - 1, ri + 1):
+            if 0 <= rj < len(regs) and want.get((rj, kind)):
+                a_, b_ = (regs[rj][1], regs[ri][0]) if rj < ri else (regs[ri][1], regs[rj][0])
+                if b_ - a_ <= 2:
+                    return True                  # the two regions meet at an artificial cut
+        return False
     for ri, (c0, c1) in enumerate(regs):
         # Solve on the region padded by PAD nm at each artificial edge, and use the density of the core only. An
         # artificial wall in a strong field is a barrier the carriers pile up against (or are pushed away from); the
@@ -243,8 +281,12 @@ def solve_states(st, phi, regs, q):
         h = st["h"][idx]
         ph = phi[idx]
         dia = any(m["crystal"] == "dia" for m in st["mats"][c0:c1 + 1])
-        real_top = i0 == 0 or st["mats"][i0 - 1]["crystal"] == "amorph"         # the surface or an insulator
-        real_bot = i1 == ncell - 1 or st["mats"][i1 + 1]["crystal"] == "amorph"
+        # real walls: a free surface, a Schottky contact or an insulator. An ohmic contact (the top one when it is
+        # ohmic, the substrate side always) is open: carriers pass into the metal, so a hard wall there would deplete
+        # the first nanometres artificially; it is treated like an artificial edge (averaged walls, no blending).
+        top_ohmic = (st["design"].get("top_contact") or {}).get("type", "ohmic") == "ohmic"
+        real_top = (i0 == 0 and not top_ohmic) or (i0 > 0 and st["mats"][i0 - 1]["crystal"] == "amorph")
+        real_bot = i1 < ncell - 1 and st["mats"][i1 + 1]["crystal"] == "amorph"
         for kind in ("e", "h"):
             if (kind == "e" and not q.get("electrons", True)) or (kind == "h" and not q.get("holes", True)):
                 continue
@@ -255,7 +297,7 @@ def solve_states(st, phi, regs, q):
             Vs = {lab: ((E - ph) if kind == "e" else -(E - ph)) for lab, (E, mz, md) in arrs.items()}
             vmin = min(float(np.min(V[core & (arrs[lab][2] > 0)])) if np.any(core & (arrs[lab][2] > 0)) else np.inf for lab, V in Vs.items())
             wells_here = _well_layers(st, kind) & set(int(v) for v in st["layer"][idx[core]])
-            if not wells_here and vmin > 20 * kT:
+            if not quantize(ri, kind):
                 continue                         # no well and no carriers of this kind here: nothing to quantize
             terms.append(dict(kind=kind, idx=idx[use], cover=wgt[use]))      # share of the classical density replaced
             for lab, (E, mz, md) in arrs.items():
@@ -314,8 +356,11 @@ def solve_states(st, phi, regs, q):
                                       E=float(w[s] if kind == "e" else -w[s]),
                                       density=dens, centroid=float(np.sum(p2 * h * st["x"][idx])),
                                       cells=idx, psi=psi[s]))
+                xa, xb = st["x"][c0] - st["h"][c0] / 2, st["x"][c1] + st["h"][c1] / 2
                 for L, (Eq, pq) in quasi.items():
                     p2 = pq ** 2
+                    if not xa <= float(np.sum(p2 * h * st["x"][idx])) <= xb:
+                        continue                 # a resonance of the padding: the neighbouring region shows it
                     shown.append(dict(region=ri, kind=kind, band=lab, valley=name, index=1, quasi=True,
                                       E=float(Eq if kind == "e" else -Eq), density=0.0,
                                       centroid=float(np.sum(p2 * h * st["x"][idx])), cells=idx, psi=pq))
@@ -406,7 +451,8 @@ def _confined(w, psi2, V, h, wall_top, wall_bot, layer, per_layer=2, total=4, we
         if pw[near].sum() > 0.1:
             continue
         k = int((a + b - 1) // 2)
-        if core is not None and not core[int(np.argmax(pw))]:
+        if core is not None and (not core[int(np.argmax(pw))] or
+                                 not core[int(np.clip(np.searchsorted(xs, np.sum(pw * xs) / pw.sum()), 0, n - 1))]):
             continue                         # a state of the padding (a neighbouring region's well): shown there
         L = int(layer[int(a + np.argmax(pw[a:b]))])
         if wells and L not in wells:

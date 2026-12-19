@@ -100,16 +100,20 @@ J. Appl. Phys. 81, 7880 (1997), typically 3–8 Schrödinger solves). The classi
 <p><b>Regions.</b> <i>Auto</i> puts a region around every heterointerface: each quantum well with half of each neighbouring barrier
 (the walls sit at the barrier middles, so each well up to 50 nm wide has its own region), wells merged when the barrier is 5 nm or
 thinner or when every layer is a well for one carrier (coupled wells, superlattices: minibands), and 30 nm into thick layers (a HEMT or
-MOS channel). A homojunction has no region; choose <i>Region from–to</i> to set one by hand. Inside a region the mesh is refined to
+MOS channel). A well may be made of several layers, and a region runs through interfaces that only change the doping or change the
+composition a little (band edges within 50 meV). A region that would stop less than 10 nm from the surface or the substrate is extended
+to it. A homojunction has no region; choose <i>Region from–to</i> to set one by hand. Inside a region the mesh is refined to
 0.2 nm so that heavy holes are resolved; a region longer than about 750 nm is too large for the eigensolver and stays classical (with a
-warning). The surface and an insulator are real walls (ψ = 0). At an edge that only bounds the region, the density is the average of
+warning). A free surface, a Schottky contact and an insulator are real walls (ψ = 0); an ohmic contact is open (carriers pass into the
+metal), so it is treated like an artificial edge. At an edge that only bounds the region, the density is the average of
 the subbands with ψ = 0 and with zero slope there: for a flat band the two standing-wave sets add up to the bulk density, so a region
 ending in a doped layer joins the classical density outside without an artificial dip. Each region is solved 6 nm beyond such an
 edge and only its own density is used, so carriers do not pile up against an artificial wall in a strong field; where two regions
 meet, their densities are blended over 2 nm on each side of the cut. Subbands up to 25 kT above E<sub>F</sub>, and up to 25 kT above the region's lowest band edge,
 are counted (so a well deep in a depletion region keeps all its bound states); the continuum above that cutoff is added classically
 (Boltzmann), which keeps the density right in depleted barriers far from E<sub>F</sub>. At an edge where a region meets the classical
-region outside, the two densities are blended over 2 nm on each side as well.</p>
+region outside, the two densities are blended over 2 nm on each side as well. A region next to one that holds carriers is quantized
+too, so the tunnelling tails of bound states continue smoothly across the cut.</p>
 <p><b>Valleys and masses.</b> Γ valleys and the nitrides are isotropic. For (001) cubic growth the X valleys split into the valley along
 the growth direction (m<sub>z</sub> = m<sub>l</sub>; called Δ2 in Si and Ge) and the in-plane ones (m<sub>z</sub> = m<sub>t</sub>; Δ4), and the four L valleys have
 m<sub>z</sub> = 3m<sub>l</sub>m<sub>t</sub>/(m<sub>t</sub> + 2m<sub>l</sub>). Heavy and light holes use their [001] masses 1/(γ<sub>1</sub> ∓ 2γ<sub>2</sub>). This is the single-band
