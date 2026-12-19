@@ -95,3 +95,11 @@ def test_states_belong_to_their_region():
     for s in Q["states"]:
         a, b = Q["regions"][s["region"]]
         assert a - 1 <= s["centroid"] <= b + 1, s["name"]
+
+
+def test_surface_donors_thick_barrier_converges():
+    # Heikman et al. benchmark: 30 nm Al0.32GaN with surface donors 1.7 eV below E_c. The clipped Newton step was not
+    # a descent direction and the line search stalled (2DEG 4e14 instead of 1.6e13)
+    r = api.equilibrium(_case("heikman30", False))
+    assert r["summary"]["converged"]
+    assert 1.4e13 < r["summary"]["ns_total"] < 1.8e13

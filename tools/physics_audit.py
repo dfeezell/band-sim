@@ -64,8 +64,12 @@ def rand_nitride(rng):
         stack.append(lay(f"L{i}", m, x, t, typ, N))
     stack.append(lay("buffer", "GaN", 0, rng.choice([100, 300]), rng.choice(["n", "none"]), 1e17))
     theta = rng.choice([0, 0, 180, 58.4, 75.09, 90, 43.0])
-    top = rng.choice(["ohmic", "schottky", "free"])
-    return design(stack, theta, top, "ohmic", "GaN", rng.choice([300, 300, 77, 450]))
+    top = rng.choice(["ohmic", "schottky", "free", "free"])
+    d = design(stack, theta, top, "ohmic", "GaN", rng.choice([300, 300, 77, 450]))
+    if top == "free" and rng.random() < 0.5:          # surface donors pinning the free surface (Ibbetson model)
+        d["top_contact"]["surface_states"] = dict(enabled=True, model="donor", density=10 ** rng.uniform(12.5, 14),
+                                                  level=round(rng.uniform(0.6, 3.0), 2), dit=1e13, cnl=1.0)
+    return d
 
 
 def rand_iii_v(rng):

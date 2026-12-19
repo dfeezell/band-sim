@@ -257,6 +257,7 @@ def solve(st, phi0=None, tol=1e-9, max_iter=200, qm=None):
             diag = diag - 1e-6 * float(np.mean(gf))
         dphi = _thomas(sub, diag, sup, -R)
         big = np.max(np.abs(dphi))
+        dfull = dphi
         if big > vlim:
             dphi = np.clip(dphi, -vlim, vlim)
         if (ss is not None or (big > vlim and it > 25)) and big > tol:
@@ -274,12 +275,18 @@ def solve(st, phi0=None, tol=1e-9, max_iter=200, qm=None):
                     rr[-1] -= gB * (ph[-1] - phiB)
                 return np.linalg.norm(rr)
             r0 = np.linalg.norm(R)
-            lam = 1.0
-            for _ in range(30):
-                if resid(phi + lam * dphi) < r0:
+            # the clipped step first; if no fraction of it lowers the residual (clipping can turn the Newton step
+            # away from a descent direction), the whole Newton step scaled down to the step limit
+            cands = [dphi] + ([dfull * (vlim / big)] if big > vlim else [])
+            for c in cands:
+                lam = 1.0
+                for _ in range(30):
+                    if resid(phi + lam * c) < r0:
+                        break
+                    lam *= 0.5
+                if lam > 1e-6:
                     break
-                lam *= 0.5
-            dphi = lam * dphi
+            dphi = lam * c
         phi = phi + dphi
         if floating:
             shift = _neutral_shift(st, phi, h, sig_cell, qm, ss)
