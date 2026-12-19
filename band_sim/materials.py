@@ -118,8 +118,11 @@ def resolve_zb_offsets(name, substrate_key):
 
 
 def resolve_pol_set(name, theta):
-    """'auto': Dreyer 2016 for c-plane (theta 0 or 180), Prodhomme 2013 for tilted growth."""
-    if name in (None, "", "auto"):
+    """'auto': Dreyer 2016 for c-plane (theta 0 or 180), Prodhomme 2013 for tilted growth. None: the default,
+    Romanov 2006 with Bernardini 1997 P_sp (the most widely used constants; default since v0.3.11)."""
+    if name in (None, ""):
+        return "romanov"
+    if name == "auto":
         return "dreyer2016" if min(abs(theta), abs(180 - theta)) < 1e-6 else "prodhomme2013"
     return name if name in POL_SETS else "romanov"
 

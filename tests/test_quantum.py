@@ -361,7 +361,7 @@ def test_kp_hole_masses_match_vm2003():
 def test_kp_holes_toggle():
     """Off by default (results unchanged); on: nitride wells keep their transitions within a few nm, and a wide
     GaN region still recovers the classical hole density (DOS masses matched to the classical one)."""
-    for name, wl in (("ingan_mqw_led_cplane.band.json", 455.0), ("ingan_mqw_led_nonpolar.band.json", 405.9)):
+    for name, wl in (("ingan_mqw_led_cplane.band.json", 435.4), ("ingan_mqw_led_nonpolar.band.json", 405.9)):
         off = api.equilibrium(_ex(name))["summary"]["quantum"]
         on = api.equilibrium(_ex(name, hole_kp=True))["summary"]["quantum"]
         assert off["wavelength"] == pytest.approx(wl, abs=0.3)

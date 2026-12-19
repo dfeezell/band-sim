@@ -285,7 +285,7 @@ function syncToolbar() {
   $("#g-ivstrain").checked = d.polarization.iv_strain !== false;
   $("#g-offsets").value = d.polarization.offsets === "vm2003" ? "vm2003" : "70:30";
   $("#g-zboffsets").value = ["vm2001", "linear"].includes(d.polarization.zb_offsets) ? d.polarization.zb_offsets : "auto";
-  $("#g-polset").value = ["romanov", "ambacher2002", "prodhomme2013", "ambacher2021", "karpov2007", "dreyer2016", "auto"].includes(d.polarization.set) ? d.polarization.set : "auto";
+  $("#g-polset").value = ["romanov", "ambacher2002", "prodhomme2013", "ambacher2021", "karpov2007", "dreyer2016", "auto"].includes(d.polarization.set) ? d.polarization.set : "romanov";
   $("#g-top").value = d.top_contact.type;
   $("#g-barrier").value = d.top_contact.barrier ?? 1.0;
   $("#g-barrier-w").style.display = d.top_contact.type === "schottky" ? "" : "none";
@@ -943,7 +943,7 @@ function plotMaterial() {
   let p;
   const pol = (S.design && S.design.polarization) || {};
   const th = (S.design && S.design.orientation && +S.design.orientation.theta) || 0;
-  try { p = call("material_info", key, +$("#m-x").value || 0, +$("#m-y").value || 0, T, pol.set || "auto", pol.offsets || "70:30", th).material; } catch (e) { toast(e.message, true); return; }
+  try { p = call("material_info", key, +$("#m-x").value || 0, +$("#m-y").value || 0, T, pol.set || "romanov", pol.offsets || "70:30", th).material; } catch (e) { toast(e.message, true); return; }
   const row = (k, v, u = "") => `<tr><td>${k}</td><td class="n">${v}</td><td>${u}</td></tr>`;
   let h = `<h4 class="tt" style="margin-left:0">${esc(m.label)}${m.ncomp ? ` at x = ${fmt(+$("#m-x").value || 0)}${m.ncomp > 1 ? `, y = ${fmt(+$("#m-y").value || 0)}` : ""}` : ""}, unstrained, ${fmt(T, 0)} K</h4>
     <table class="t" style="width:auto"><tbody>`;
