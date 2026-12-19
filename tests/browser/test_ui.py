@@ -558,6 +558,13 @@ def test_quantum_toggle(app):
     nwf = app.pg.evaluate("document.getElementById('plot-bands').data.filter(t => (t.legendgroup || '').startsWith('wf')).length")
     assert nwf > 10
     probs = app.check("quantum on")
+    # k.p nitride holes: shown for nitrides, re-solves, three hole bands
+    assert app.pg.is_visible("#g-q-kp")
+    app.mark(); app.pg.check("#g-q-kp"); app.wait_solved()
+    assert app.pg.evaluate("S.design.quantum.hole_kp") is True
+    assert 2.5 < app.summary()["quantum"]["transition"] < 3.0
+    probs += app.check("k.p holes on")
+    app.mark(); app.pg.uncheck("#g-q-kp"); app.wait_solved()
     app.pg.uncheck("#o-wf"); app.pg.wait_for_timeout(400)
     assert app.pg.evaluate("document.getElementById('plot-bands').data.filter(t => (t.legendgroup || '').startsWith('wf')).length") == 0
     app.pg.check("#o-wf"); app.pg.wait_for_timeout(300)

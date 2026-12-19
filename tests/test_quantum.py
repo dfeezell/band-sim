@@ -338,3 +338,40 @@ def test_density_smooth_at_quantum_classical_edge_and_in_deep_wells():
     for a, b in ((141, 149), (154, 162)):                   # wells 2 and 3: no jump above 4x between cells
         sel = (x > a) & (x < b) & (p > 1e-30)
         assert np.max(np.abs(np.diff(np.log10(p[sel])))) < 0.6
+
+
+# --------------------------------------------------------------------------- k.p nitride hole bands (v0.3.8)
+def test_kp_hole_masses_match_vm2003():
+    """6x6 k.p (VM2003 A1-A6): unstrained GaN's top band along c has m = -1/(A1 + A3) = 1.887 (decoupled, parabolic);
+    AlN's top band is the crystal-field band, light along c (-1/A1 = 0.26) and heavy in plane. In strained
+    In0.15GaN on GaN the top band stays heavy (~1.8) along the growth direction for c, (20-21) and m planes."""
+    from band_sim import materials as Mm, strain as S
+    g = Mm.alloy("GaN", 0, 0, 300)
+    b = S.wz_hole_bands(g, np.zeros((3, 3)), 0)
+    assert b[0][0] == 0 and b[0][1] == pytest.approx(1 / 0.53, rel=1e-3)
+    assert -0.007 < b[1][0] < -0.003 and -0.03 < b[2][0] < -0.015
+    a = S.wz_hole_bands(Mm.alloy("AlN", 0, 0, 300), np.zeros((3, 3)), 0)
+    assert a[0][1] == pytest.approx(1 / 3.86, rel=0.02) and a[0][2] > 2
+    w = Mm.alloy("InGaN", 0.15, 0, 300)
+    for th in (0, 75.09, 90):
+        bw = S.wz_hole_bands(w, S.wz_strain(w, g["a"], g["c"], th), th)
+        assert 1.6 < bw[0][1] < 2.1, th
+
+
+def test_kp_holes_toggle():
+    """Off by default (results unchanged); on: nitride wells keep their transitions within a few nm, and a wide
+    GaN region still recovers the classical hole density (DOS masses matched to the classical one)."""
+    for name, wl in (("ingan_mqw_led_cplane.band.json", 455.0), ("ingan_mqw_led_nonpolar.band.json", 405.9)):
+        off = api.equilibrium(_ex(name))["summary"]["quantum"]
+        on = api.equilibrium(_ex(name, hole_kp=True))["summary"]["quantum"]
+        assert off["wavelength"] == pytest.approx(wl, abs=0.3)
+        assert on["converged"] and abs(on["wavelength"] - wl) < 4
+    from band_sim import poisson, quantum as QM
+    d = _bulk("GaN", "p", 1e19, q=dict(enabled=True, region="manual", x0=150, x1=450, hole_kp=True))
+    st = build(d)
+    st = build(d, refine=QM.region_intervals(st, QM.settings(d)), hq=QM.H_QUANTUM)
+    assert st["mats"][0].get("kp_holes")
+    r, _, _ = QM.schrodinger_poisson(st, poisson.solve(st), QM.settings(d), poisson.solve)
+    _, _, car = poisson.charge(st, r["phi"])
+    sel = (st["x"] > 250) & (st["x"] < 350)
+    assert np.sum(r["p"][sel]) / np.sum(car["p"][sel]) == pytest.approx(1.0, abs=0.03)

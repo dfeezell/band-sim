@@ -114,7 +114,15 @@ region outside, the two densities are blended over 2 nm on each side as well.</p
 the growth direction (m<sub>z</sub> = m<sub>l</sub>; called Δ2 in Si and Ge) and the in-plane ones (m<sub>z</sub> = m<sub>t</sub>; Δ4), and the four L valleys have
 m<sub>z</sub> = 3m<sub>l</sub>m<sub>t</sub>/(m<sub>t</sub> + 2m<sub>l</sub>). Heavy and light holes use their [001] masses 1/(γ<sub>1</sub> ∓ 2γ<sub>2</sub>). This is the single-band
 effective-mass model: no valence-band mixing (k·p), no nonparabolicity, no exciton binding (about 10–30 meV in InGaN wells),
-and the nitrides have one hole band.</p>
+and by default the nitrides have one isotropic hole band (m<sub>h</sub>).</p>
+<p><b>k·p nitride holes</b> (toolbar, with the Schrödinger solver). Wurtzite valence bands are strongly anisotropic and far from
+parabolic: unstrained GaN's top band is 0.26 m<sub>0</sub> along m within its first 5 meV but ≈1.8 m<sub>0</sub> beyond, where it
+anticrosses the next band. With this option the solver uses the three valence bands of the 6×6 Chuang–Chang k·p Hamiltonian with strain
+(A<sub>1</sub>–A<sub>6</sub> from Vurgaftman and Meyer 2003, linear in composition; the small A<sub>7</sub> term is left out), ordered by
+energy in each layer (named hh, lh and ch). Each gets its own offset and, along the growth direction, the chord mass ħ²k²/2ΔE at
+ΔE = 25 meV, the scale of the holes' confinement and thermal energies; the in-plane DOS masses come from the same dispersion,
+scaled together so that a wide region still recovers the classical hole density. The bands are still solved one at a time (no
+mixing at interfaces); a full multiband k·p solve would be the next step.</p>
 <p><b>What is shown.</b> On the band diagram each bound state is drawn at its energy with its probability density |ψ|² (electrons
 upward, holes downward; the <i>Wavefunctions</i> box hides them all), the lowest two per well and band. Each state has its own entry in the
 legend under the diagram: click it to hide or show that state, double-click to show it alone (double-click again for all; toggling never moves the axes). The ticks in the

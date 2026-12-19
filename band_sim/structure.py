@@ -128,6 +128,7 @@ def build(design, refine=None, hq=0.2):
     use_sp = bool(pol.get("spontaneous", True))
     use_pz = bool(pol.get("piezo", True))
     band_strain = bool(pol.get("band_strain", True))
+    hole_kp = bool((design.get("quantum") or {}).get("hole_kp", False))
     iv_strain = bool(pol.get("iv_strain", True))
     offsets = "vm2003" if pol.get("offsets") == "vm2003" else "70:30"
     mf = float(d["mesh"].get("factor", 1.0)) or 1.0
@@ -154,10 +155,10 @@ def build(design, refine=None, hq=0.2):
                    round(f, 4) if graded else 0, _relax(lay))
             if key not in cache:
                 cache[key] = _strained(layer_material(lay, f, T, offsets, pol_set, zbo), smat, theta, _relax(lay),
-                                       pscale, use_sp, use_pz, band_strain, iv_strain)
+                                       pscale, use_sp, use_pz, band_strain, iv_strain, hole_kp, T)
             cells.append((xc, h, li, cache[key]))
             xpos += h
-        mid = _strained(layer_material(lay, 0.5, T, offsets, pol_set, zbo), smat, theta, _relax(lay), pscale, use_sp, use_pz, band_strain, iv_strain)
+        mid = _strained(layer_material(lay, 0.5, T, offsets, pol_set, zbo), smat, theta, _relax(lay), pscale, use_sp, use_pz, band_strain, iv_strain, hole_kp, T)
         info.append(dict(label=lay["_label"], name=lay.get("name", ""), material=lay["material"],
                          x=lay.get("x"), y=lay.get("y"), x_end=lay.get("x_end"), y_end=lay.get("y_end"),
                          start=start, end=xpos, thickness=t,
@@ -239,7 +240,7 @@ def _names(mats, which, k):
     return names
 
 
-def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz, band_strain=True, iv_strain=True):
+def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz, band_strain=True, iv_strain=True, hole_kp=False, T=300.0):
     """Copy of `mat` with strained band edges and the normal polarization Pn (C/m^2)."""
     m = {k: (list(v) if isinstance(v, list) else v) for k, v in mat.items()}
     m["valleys"] = [dict(v) for v in mat["valleys"]]
@@ -292,6 +293,15 @@ def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz, band_strain=Tru
                 v["E"] += sh["dEc"]
             m["holes"][0]["E"] += sh["dEv_top"]
             m["band_shift"] = sh
+        if hole_kp and "A1" in mat:
+            # Schrodinger solver: the three valence bands of the 6x6 k.p model (offsets and masses along the growth
+            # direction), with their in-plane DOS masses scaled together so that the Boltzmann-weighted 3D density of
+            # states equals the classical one (m_h), as for every other band
+            bands = S.wz_hole_bands(mat, e if band_strain else np.zeros((3, 3)), theta)
+            kT = 8.617333e-5 * T
+            tot = sum(md * np.sqrt(mz) * np.exp(dE / kT) for dE, mz, md in bands)
+            f = mat["holes"][0]["m"] ** 1.5 / tot
+            m["kp_holes"] = [(dE, mz, md * f) for dE, mz, md in bands]
         m["strain"] = dict(exx=float(e[0, 0]), eyy=float(e[1, 1]), ezz=float(e[2, 2]),
                            eyz=float(e[1, 2]), exz=float(e[0, 2]))
         m["Psp_n"] = psp if use_sp else 0.0

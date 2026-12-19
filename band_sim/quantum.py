@@ -37,7 +37,7 @@ PAD = 6.0                 # nm of padding beyond each artificial region edge (so
 H_QUANTUM = 0.2           # nm: largest cell inside a quantum region (resolves heavy holes at 300 K; see the audit)
 STATE_CUT = 25.0          # subbands up to 25 kT above E_F (and above the lowest band edge) are counted; continuum above classical
 
-QDEFAULTS = dict(enabled=False, region="auto", x0=None, x1=None, margin=MARGIN, electrons=True, holes=True)
+QDEFAULTS = dict(enabled=False, region="auto", x0=None, x1=None, margin=MARGIN, electrons=True, holes=True, hole_kp=False)
 
 E_NAMES = {"G": "Γ", "Xz": "X (along x)", "Xp": "X (in plane)", "L": "L", "c": "c"}
 DIA_NAMES = {"Xz": "Δ2", "Xp": "Δ4"}
@@ -70,7 +70,12 @@ def _cell_bands(m):
                 el["Xz"] = (E, ml, gz * mt)
             if nm in ("X", "Δ4"):
                 el["Xp"] = (E, mt, gp * np.sqrt(ml * mt))
-    for h in m["holes"]:
+    kp = m.get("kp_holes")
+    if kp:                                      # nitrides with k.p hole masses: three bands, DOS already matched
+        top = m["holes"][0]["E"]
+        for lab, (dE, mz, md) in zip(("hh", "lh", "ch"), kp):
+            ho[lab] = (top + dE, mz, md)
+    for h in ([] if kp else m["holes"]):
         nm, E, mm = h["name"], h["E"], h["m"]
         if nm in ("hh", "h"):
             ho["hh"] = (E, m.get("mhh_z", mm), mm)
@@ -79,7 +84,7 @@ def _cell_bands(m):
     # In-plane DOS masses scaled so that a wide region recovers the classical 3D density of states of each valley
     # or hole band exactly (3D limit of the subband sum: N ~ sum m_d sqrt(m_z) = m_dos^(3/2)); otherwise the density
     # would jump at the edge of a quantum region.
-    for bands, src in ((el, m["valleys"]), (ho, m["holes"])):
+    for bands, src in ((el, m["valleys"]), (ho, [] if kp else m["holes"])):
         for v in src:
             keys = _KEYS.get(v["name"], ())
             keys = [k for k in keys if k in bands]

@@ -8,7 +8,7 @@
 <meta name="description" content="Browser-based 1D semiconductor band diagram simulator: heterostructures, pn junctions, quantum wells, III-nitride polarization at any orientation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="web/app.css?v=0.3.7">
+<link rel="stylesheet" href="web/app.css?v=0.3.8">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 </head>
@@ -76,7 +76,8 @@
     <span class="tb" id="g-q-w" title="Schrödinger–Poisson: inside the quantum regions, electrons and holes occupy the quantized subbands of the 1D effective-mass Schrödinger equation (each a 2D gas) instead of the classical 3D bands. Auto puts a region around every heterointerface: one per quantum well (cut at the middle of the barriers), merged for coupled wells and superlattices, 30 nm into thick layers. From–to: one region you choose. Off: classical carriers everywhere, as before.">
       <label><input type="checkbox" id="g-q-on"> Quantum (Schrödinger)</label>
       <span id="g-q-opts"><select id="g-q-region"><option value="auto">Auto regions</option><option value="manual">Region from–to</option></select>
-      <span id="g-q-man"><input type="number" id="g-q-x0" step="any" style="width:62px"> to <input type="number" id="g-q-x1" step="any" style="width:62px"> nm</span></span></span>
+      <span id="g-q-man"><input type="number" id="g-q-x0" step="any" style="width:62px"> to <input type="number" id="g-q-x1" step="any" style="width:62px"> nm</span>
+      <label id="g-q-kp-l" title="Nitride holes in the Schrödinger solver: off = one isotropic hole band (m_h); on = the three valence bands of the 6×6 k·p model (Vurgaftman–Meyer 2003 A1–A6, with strain), each with its own offset and its mass along the growth direction (orientation dependent)"><input type="checkbox" id="g-q-kp"> k·p nitride holes</label></span></span>
   </div>
   <input type="file" id="file-input" accept=".json" hidden>
 </header>
@@ -192,10 +193,10 @@
 <div class="loading" id="loading"><div class="spinner"></div><div id="loading-msg">Loading the Python engine (about 10 s the first time)…</div></div>
 <div class="toast" id="toast"></div>
 
-<script src="web/about.js?v=0.3.7"></script>
-<script src="web/stackviz.js?v=0.3.7"></script>
-<script src="web/editor.js?v=0.3.7"></script>
-<script src="web/sweep.js?v=0.3.7"></script>
-<script src="web/app.js?v=0.3.7"></script>
+<script src="web/about.js?v=0.3.8"></script>
+<script src="web/stackviz.js?v=0.3.8"></script>
+<script src="web/editor.js?v=0.3.8"></script>
+<script src="web/sweep.js?v=0.3.8"></script>
+<script src="web/app.js?v=0.3.8"></script>
 </body>
 </html>

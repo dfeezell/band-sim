@@ -234,6 +234,7 @@ function initToolbar() {
     if (q.enabled && S.res && q.x0 === null) { q.x0 = 0; q.x1 = +Math.min(S.res.summary.total_thickness, 100).toFixed(1); }
   });
   g("#g-q-region", (el) => (qOf().region = el.value));
+  g("#g-q-kp", (el) => (qOf().hole_kp = el.checked));
   g("#g-q-x0", (el) => (qOf().x0 = Math.max(0, +el.value || 0)));
   g("#g-q-x1", (el) => (qOf().x1 = Math.max(0, +el.value || 0)));
   $("#design-name").addEventListener("blur", () => { const n = $("#design-name").textContent.trim() || "Untitled"; if (n !== S.design.name) { pushHistory(true); S.design.name = n; changed(false); } });
@@ -312,6 +313,8 @@ function syncToolbar() {
   $("#g-q-region").value = q.region === "manual" ? "manual" : "auto";
   $("#g-q-man").style.display = q.region === "manual" ? "" : "none";
   $("#g-q-x0").value = q.x0 ?? ""; $("#g-q-x1").value = q.x1 ?? "";
+  $("#g-q-kp").checked = !!q.hole_kp;
+  $("#g-q-kp-l").style.display = flatLayers().some((l) => S.mat[l.material] && S.mat[l.material].crystal === "wz") ? "" : "none";
   syncZoom(); syncWz();
 }
 function syncWz() {

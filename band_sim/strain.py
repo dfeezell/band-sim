@@ -128,23 +128,68 @@ def wz_band_shifts(mat, eps):
     exx, eyy, ezz = eps[0, 0], eps[1, 1], eps[2, 2]
     dEc = acz * ezz + act * (exx + eyy)
 
-    def levels(e):
-        d1, d2 = mat["dcr"], mat["dso"] / 3.0
-        lam = mat["D1"] * e[2, 2] + mat["D2"] * (e[0, 0] + e[1, 1])
-        th = mat["D3"] * e[2, 2] + mat["D4"] * (e[0, 0] + e[1, 1])
-        K = mat["D5"] * (e[0, 0] - e[1, 1] + 2j * e[0, 1])
-        H = mat["D6"] * (e[0, 2] + 1j * e[1, 2])
-        F, G, D = d1 + d2 + lam + th, d1 - d2 + lam + th, np.sqrt(2.0) * d2
-        Hm = np.array([
-            [F, -np.conj(K), -np.conj(H), 0, 0, 0],
-            [-K, G, H, 0, 0, D],
-            [-H, np.conj(H), lam, 0, D, 0],
-            [0, 0, 0, F, -K, H],
-            [0, 0, D, -np.conj(K), G, -np.conj(H)],
-            [0, D, 0, np.conj(H), -H, lam]], dtype=complex)
-        w = np.sort(np.linalg.eigvalsh(Hm))[::-1]
-        return w[::2]                      # Kramers pairs -> three distinct levels, highest first
-
-    top0 = levels(np.zeros((3, 3)))[0]
-    lv = levels(eps) - top0
+    top0 = wz_vb_levels(mat, np.zeros((3, 3)))[0]
+    lv = wz_vb_levels(mat, eps) - top0
     return dict(dEc=float(dEc), dEv=[float(v) for v in lv], dEv_top=float(lv[0]))
+
+
+HB2M = 0.0380998          # hbar^2 / 2 m0, eV nm^2
+
+
+def wz_vb_levels(mat, e, k=None):
+    """Valence-band levels (eV, highest first, one per Kramers pair) of the 6x6 Chuang-Chang Hamiltonian
+    (S. L. Chuang and C. S. Chang, PRB 54, 2491 (1996)) with strain e (crystal frame: 1 = a, 2 = m, 3 = c) at wave
+    vector k (nm^-1, crystal frame; None = 0). Luttinger-like A1..A6 from Vurgaftman and Meyer, JAP 94, 3675 (2003);
+    the small linear-in-k term A7 is left out."""
+    kx, ky, kz = (0.0, 0.0, 0.0) if k is None else (float(k[0]), float(k[1]), float(k[2]))
+    hk = HB2M * 1e0
+    d1, d2 = mat["dcr"], mat["dso"] / 3.0
+    kt2 = kx * kx + ky * ky
+    lam = hk * (mat.get("A1", 0.0) * kz * kz + mat.get("A2", 0.0) * kt2) + mat["D1"] * e[2, 2] + mat["D2"] * (e[0, 0] + e[1, 1])
+    th = hk * (mat.get("A3", 0.0) * kz * kz + mat.get("A4", 0.0) * kt2) + mat["D3"] * e[2, 2] + mat["D4"] * (e[0, 0] + e[1, 1])
+    kp = kx + 1j * ky
+    K = hk * mat.get("A5", 0.0) * kp * kp + mat["D5"] * (e[0, 0] - e[1, 1] + 2j * e[0, 1])
+    H = hk * mat.get("A6", 0.0) * kp * kz + mat["D6"] * (e[0, 2] + 1j * e[1, 2])
+    F, G, D = d1 + d2 + lam + th, d1 - d2 + lam + th, np.sqrt(2.0) * d2
+    Hm = np.array([
+        [F, -np.conj(K), -np.conj(H), 0, 0, 0],
+        [-K, G, H, 0, 0, D],
+        [-H, np.conj(H), lam, 0, D, 0],
+        [0, 0, 0, F, -K, H],
+        [0, 0, D, -np.conj(K), G, -np.conj(H)],
+        [0, D, 0, np.conj(H), -H, lam]], dtype=complex)
+    w = np.sort(np.linalg.eigvalsh(Hm))[::-1]
+    return w[::2]
+
+
+def wz_hole_bands(mat, e, theta_deg, e_kin=0.025):
+    """The three wurtzite valence bands for a layer grown along the normal tilted theta from [0001]:
+    [(E - E_top (eV), m_z, m_d)], highest first (masses in m0), from the 6x6 k.p dispersion with strain.
+
+    The bands are far from parabolic: near k = 0 the top bands anticross within a few meV (unstrained GaN's top
+    band is 0.26 m0 along m within 5 meV but ~1.8 m0 beyond). Each mass is therefore the chord mass
+    hbar^2 k^2 / (2 dE) at the k where the band has dropped by e_kin (25 meV, the scale of the confinement and
+    thermal energies of the holes). m_z is along the growth direction, m_d = sqrt(m1 m2) from the two in-plane
+    directions."""
+    n = wz_normal(theta_deg)
+    d1 = np.array([1.0, 0.0, 0.0])                    # [11-20]: in the growth plane for every tilt in the m-c plane
+    d2 = np.cross(n, d1)
+    E0 = wz_vb_levels(mat, e)
+
+    def chord(d, i):
+        lo, hi = 0.0, 0.5
+        while E0[i] - wz_vb_levels(mat, e, hi * d)[i] < e_kin and hi < 20:
+            hi *= 2
+        for _ in range(40):
+            mid = 0.5 * (lo + hi)
+            if E0[i] - wz_vb_levels(mat, e, mid * d)[i] < e_kin:
+                lo = mid
+            else:
+                hi = mid
+        k = 0.5 * (lo + hi)
+        return HB2M * k * k / max(E0[i] - wz_vb_levels(mat, e, k * d)[i], 1e-12)
+
+    out = []
+    for i in range(3):
+        out.append((float(E0[i] - E0[0]), float(chord(n, i)), float(np.sqrt(chord(d1, i) * chord(d2, i)))))
+    return out
