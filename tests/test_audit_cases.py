@@ -103,3 +103,31 @@ def test_surface_donors_thick_barrier_converges():
     r = api.equilibrium(_case("heikman30", False))
     assert r["summary"]["converged"]
     assert 1.4e13 < r["summary"]["ns_total"] < 1.8e13
+
+
+def test_dense_surface_states_far_from_fermi_level_converge():
+    # 7e13 cm^-2 surface donors on AlN at a free semipolar surface: Newton could not cross the flat surface-state
+    # step from the neutral start; the density is now ramped up from 1 %
+    r = api.equilibrium(_case("r4-13", False))
+    assert r["summary"]["converged"]
+
+
+def test_surface_inversion_layer_under_schottky_contact_is_quantized():
+    # holes under a 1.0 eV barrier on InGaAs (gap 0.75 eV) sat 17 nm outside the nearest region and stayed classical
+    r = api.equilibrium(_case("r2-12", True))
+    assert r["bands"]["quantum"]["regions"][0][0] == 0.0
+    r40 = api.equilibrium(_case("r2-12", True, margin=40.0))
+    assert abs(r["summary"]["ps_total"] / r40["summary"]["ps_total"] - 1) < 0.03
+
+
+def test_plots_agree_with_themselves():
+    # field drawn = slope of the drawn potential, and its jump at each interface = the sheet charge there
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+    import physics_audit as A
+    A.FAIL.clear()
+    for name in ("ingan_mqw_led_semipolar", "algan_gan_hemt_surface_donors", "gan_mos_hemt", "si_mos_inversion"):
+        with open(os.path.join(os.path.dirname(__file__), "..", "examples", name + ".band.json")) as fh:
+            d = json.load(fh)
+        A.check_plot(name, api.equilibrium(d), "classical")
+    assert not A.FAIL, A.FAIL

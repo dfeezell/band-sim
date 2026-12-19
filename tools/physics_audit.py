@@ -12,6 +12,7 @@ Checks (each failure is printed with the structure that produced it):
   pol       interface sheet charges equal the difference of the layers' normal polarizations; c-plane values agree
             with an independent formula; nonpolar (90 deg) gives none; theta -> 180 - theta reverses them
   states    every listed quantum state lies below the region's barrier top and peaks in a layer of its region
+  plot      what is drawn agrees with itself: field = slope of the plotted potential, field jump = sheet charge
   qc        quantum vs classical: total charge neutrality is the same, sheet densities within 25 % (HEMT channels)
 """
 import json
@@ -166,6 +167,42 @@ def check_pol(name, d, r):
                 fail("pol", name, f"{l['label']}: Pn {l['Pn']:.5f} vs independent c-plane {want:.5f}")
 
 
+def check_plot(name, r, tag):
+    """What is drawn must agree with itself: the field plot equals the slope of the plotted potential between
+    neighbouring plot points (within 3 % + 0.02 MV/cm), and at each heterointerface its jump equals the sheet charge
+    (eps2 E2 - eps1 E1 = sigma)."""
+    B, F = r["bands"], r["field"]
+    x = np.asarray(B["x"]); P = np.asarray(B["phi"], float)
+    fx = np.asarray(F["x"]); fe = np.asarray(F["E"], float) * 1e5
+    for i in range(len(x) - 1):
+        dx = (x[i + 1] - x[i]) * 1e-9
+        if dx <= 0:
+            continue
+        m = (fx >= x[i] - 1e-9) & (fx <= x[i + 1] + 1e-9)
+        ends = [np.interp(x[i] + 1e-6, fx, fe), np.interp(x[i + 1] - 1e-6, fx, fe)]
+        vals = np.concatenate([fe[m], ends])
+        if vals is None or not len(vals):
+            continue
+        slope = -(P[i + 1] - P[i]) / dx
+        lo, hi = vals.min(), vals.max()
+        err = max(lo - slope, slope - hi, 0.0)
+        # tolerance: 3 % of the field, or 10 mV over the segment (a sheet charge spread over the two cells next
+        # to it leaves the potential at the interface itself undetermined by a few mV)
+        if err > 0.03 * max(abs(lo), abs(hi)) + 2e6 and err * dx > 0.010:
+            fail("plot", name, f"{tag}: potential slope {slope/1e8:+.3f} vs field {lo/1e8:+.3f}..{hi/1e8:+.3f} MV/cm "
+                               f"at {x[i]:.2f} nm")
+            return
+    eps0 = 8.8541878128e-12
+    for itf, (la, lb) in zip(r["interfaces"], zip(r["layers"][:-1], r["layers"][1:])):
+        k = np.nonzero(np.abs(fx - itf["x"]) < 1e-9)[0]
+        if len(k) != 2:
+            continue
+        jump = (lb["eps"] * fe[k[1]] - la["eps"] * fe[k[0]]) * eps0
+        if abs(jump - itf["sigma"]) > 1e-3 * abs(itf["sigma"]) + 1e-5:
+            fail("plot", name, f"{tag}: field jump {jump:+.5f} vs sheet {itf['sigma']:+.5f} C/m2 at {itf['x']:.1f} nm")
+            return
+
+
 def sheet(r):
     s = r["summary"]
     return s["ns_total"], s["ps_total"]
@@ -173,6 +210,8 @@ def sheet(r):
 
 def profile_diff(r1, r2, floor=1e10):
     x1 = np.asarray(r1["bands"]["x"]); x2 = np.asarray(r2["bands"]["x"])
+    # densities five decades below the doping are depleted tails (77 K tunnelling tails at region cuts): not compared
+    floor = max(floor, 1e-5 * float(max(np.max(r1["bands"]["Nd"]), np.max(r1["bands"]["Na"]))))
     out = 0.0
     for k in ("n", "p"):
         a = np.asarray(r1["bands"][k], float)
@@ -245,11 +284,13 @@ def audit(name, d, full=True):
         if not check_conv(name, rc, "classical"):
             return
         check_cont(name, rc, "classical")
+        check_plot(name, rc, "classical")
         check_pol(name, d, rc)
         rq = run(d, True)
         if not check_conv(name, rq, "quantum"):
             return
         check_cont(name, rq, "quantum")
+        check_plot(name, rq, "quantum")
         check_states(name, rq)
         if full:
             check_mesh(name, d, rq, True)

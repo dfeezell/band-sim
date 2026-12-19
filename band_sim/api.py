@@ -15,7 +15,7 @@ from .materials import VACUUM_VM
 from .poisson import solve
 from . import quantum as QM
 
-VERSION = "0.3.12"
+VERSION = "0.3.13"
 
 
 def _clean(v):
@@ -89,8 +89,25 @@ def _face_phi(st, r):
     g = eps / (0.5 * h)
     f = np.empty(len(phi) + 1)
     f[1:-1] = (g[:-1] * phi[:-1] + g[1:] * phi[1:]) / (g[:-1] + g[1:])
+    # A sheet charge on a face (polarization at a heterointerface) is spread by the solver over the two cells next
+    # to it, which rounds the kink of the potential there; the band edges drawn at the interface take the kink back:
+    # each side extrapolates its cell value with its one-sided field (D -/+ sigma/2) and the two are averaged.
+    s = np.asarray(r.get("sig_int", np.zeros(len(phi) - 1)), dtype=float)
+    if np.any(s):
+        D = r["gf"] * (phi[:-1] - phi[1:])                 # C/m^2 through each interior face
+        up = phi[:-1] - (D - 0.5 * s) / (eps[:-1] * EPS0) * 0.5 * h[:-1] * 1e-9
+        dn = phi[1:] + (D + 0.5 * s) / (eps[1:] * EPS0) * 0.5 * h[1:] * 1e-9
+        f[1:-1] = np.where(s != 0, 0.5 * (up + dn), f[1:-1])
     f[0] = r["phiT"] if r["phiT"] is not None else phi[0]
     f[-1] = r["phiB"] if r["phiB"] is not None else phi[-1]
+    if r["phiT"] is None and len(phi) > 1:
+        # free surface: the field just inside it is not zero when a sheet charge sits there (polarization, surface
+        # states); extrapolate the first cell with the mean of the fields on its two faces (Gauss over the cell)
+        rho = Q * (r["p"][0] - r["n"][0] + r["Ndp"][0] - r["Nam"][0])
+        D1 = r["gf"][0] * (phi[0] - phi[1])
+        s0 = 0.5 * float(r["sig_int"][0]) if st["layer"][0] == st["layer"][1] else 0.0
+        D0 = D1 - h[0] * 1e-9 * rho - s0
+        f[0] = phi[0] + 0.5 * (D0 + D1) / (eps[0] * EPS0) * 0.5 * h[0] * 1e-9
     return f
 
 
@@ -221,6 +238,28 @@ def _solve_cold(design, st, r, iv):
     return rt if rt["converged"] else r
 
 
+def _solve_surface_ramp(design, st, r, iv):
+    """Dense surface states far from E_F make the top cell's charge a flat step that Newton cannot cross from a
+    poor start: ramp their density up from 1 % of the set value, each solution starting the next."""
+    import copy
+    phi = None
+    rt = r
+    for f in (0.01, 0.03, 0.1, 0.3, 1.0):
+        d = copy.deepcopy(design)
+        ss = d["top_contact"]["surface_states"]
+        for k in ("density", "dit"):
+            if ss.get(k) is not None:
+                ss[k] = float(ss[k]) * f
+        s_t = st if f == 1.0 else (build(d, refine=iv, hq=QM.H_QUANTUM) if iv else build(d))
+        if len(s_t["x"]) != len(st["x"]):
+            return r
+        rt = solve(s_t, phi0=phi) if phi is not None else solve(s_t)
+        if not rt["converged"]:
+            return r
+        phi = rt["phi"]
+    return rt
+
+
 def equilibrium(design, phi0=None):
     """Solve the design at thermal equilibrium; return plot arrays and tables (plain Python).
 
@@ -240,6 +279,8 @@ def equilibrium(design, phi0=None):
         r = solve(st, max_iter=80 if float(st["T"]) < 250.0 else 200)
     if not r["converged"] and float(st["T"]) < 250.0:
         r = _solve_cold(design, st, r, iv if qset.get("enabled") else None)
+    if not r["converged"] and ((design.get("top_contact") or {}).get("surface_states") or {}).get("enabled"):
+        r = _solve_surface_ramp(design, st, r, iv if qset.get("enabled") else None)
     qout = None
     if qset.get("enabled"):
         r_cl = r
@@ -284,8 +325,15 @@ def equilibrium(design, phi0=None):
     # electric field and displacement on faces (kV/cm); boundary faces use the boundary condition
     E_face = np.empty(len(xf))
     E_face[1:-1] = -(phi[1:] - phi[:-1]) / ((st["x"][1:] - st["x"][:-1]) * 1e-9)
-    E_face[0] = -(phi[0] - fphi[0]) / (0.5 * st["h"][0] * 1e-9) if r["phiT"] is not None else 0.0
-    E_face[-1] = -(fphi[-1] - phi[-1]) / (0.5 * st["h"][-1] * 1e-9) if r["phiB"] is not None else 0.0
+    # boundary faces from Gauss's law over the first / last cell: the field just inside the surface or contact. A
+    # sheet charge at the surface (polarization, surface states, contact charge) sits at the boundary itself, so only
+    # the cell's volume charge (and half of a graded layer's sheet on its inner face) lies between the face and the
+    # neighbouring face; a free surface without that sheet would show a field ramping to zero over half a cell
+    rho_v = Q * (r["p"] - r["n"] + r["Ndp"] - r["Nam"])
+    D1 = r["gf"][0] * (phi[0] - phi[1]); Dn = r["gf"][-1] * (phi[-2] - phi[-1])
+    hm = st["h"] * 1e-9
+    E_face[0] = (D1 - hm[0] * rho_v[0] - 0.5 * float(r["sig_int"][0]) * (st["layer"][0] == st["layer"][1])) / (st["eps"][0] * EPS0)
+    E_face[-1] = (Dn + hm[-1] * rho_v[-1] + 0.5 * float(r["sig_int"][-1]) * (st["layer"][-1] == st["layer"][-2])) / (st["eps"][-1] * EPS0)
     # For the plot, the field is reported from the displacement D = eps E on each face, so that at a
     # heterointerface (dielectric step) both one-sided values D/eps_above and D/eps_below are shown.
     D_int = r["gf"] * (phi[:-1] - phi[1:])                 # C/m^2 on interior faces

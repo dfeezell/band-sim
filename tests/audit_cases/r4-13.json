@@ -1,0 +1,87 @@
+{
+ "name": "audit r4-13",
+ "temperature": 300,
+ "substrate": {
+  "material": "GaN",
+  "x": 0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 58.4
+ },
+ "top_contact": {
+  "type": "free",
+  "surface_states": {
+   "enabled": true,
+   "model": "donor",
+   "density": 70156989950184.35,
+   "level": 1.7,
+   "dit": 10000000000000.0,
+   "cnl": 1.0
+  }
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "L0",
+   "material": "AlN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 3.0,
+   "doping_type": "n",
+   "doping": 6.518630545316254e+18,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L1",
+   "material": "AlN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 3.0,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L2",
+   "material": "InGaN",
+   "x": 0.11,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 7.8,
+   "doping_type": "p",
+   "doping": 4.6853267639943885e+17,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "buffer",
+   "material": "GaN",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 300,
+   "doping_type": "none",
+   "doping": 1e+17,
+   "Ea": null,
+   "relaxed": false
+  }
+ ],
+ "quantum": {
+  "enabled": false
+ }
+}

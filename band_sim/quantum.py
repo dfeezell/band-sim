@@ -140,6 +140,12 @@ def regions(st, q):
             if j + 1 in joint:
                 dn = (L[ks[j + 1]]["end"] - x) / 2
             wins.append([x - up, x + dn, j])
+        # a Schottky contact or a free surface bends the bands and can hold an accumulation or inversion layer right
+        # at the surface (holes under a high barrier on narrow-gap InGaAs): a window there too
+        top = (st["design"].get("top_contact") or {}).get("type", "ohmic")
+        first = L[ks[0]]["end"] if ks else total
+        if top in ("schottky", "free") and (not ks or first > M):
+            wins.append([0.0, min(M, first - M if ks else total), -1])
     wins.sort()
     merged = []
     for w in wins:

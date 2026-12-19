@@ -1,0 +1,94 @@
+{
+ "name": "audit r2-12",
+ "temperature": 300,
+ "substrate": {
+  "material": "InP",
+  "x": 0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 0
+ },
+ "top_contact": {
+  "type": "schottky",
+  "barrier": 1.0
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "L0",
+   "material": "InGaAs",
+   "x": 0.53,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 37.0,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L1",
+   "material": "InGaAs",
+   "x": 0.53,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 10.2,
+   "doping_type": "p",
+   "doping": 5.459997543859922e+16,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L2",
+   "material": "InP",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 35.7,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "L3",
+   "material": "InGaAs",
+   "x": 0.53,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 30.6,
+   "doping_type": "none",
+   "doping": 0,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "buffer",
+   "material": "InP",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 200,
+   "doping_type": "n",
+   "doping": 1e+17,
+   "Ea": null,
+   "relaxed": false
+  }
+ ],
+ "quantum": {
+  "enabled": false
+ }
+}
