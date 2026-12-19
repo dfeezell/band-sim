@@ -245,6 +245,16 @@ function initToolbar() {
     if (b.dataset.tab === "materials") plotMaterial();
     if (b.dataset.tab === "sweep") { swFillParams(); const e = $("#plot-sweep"); if (e.data) Plotly.Plots.resize(e); }
   }));
+  $("#wf-all").addEventListener("click", () => {
+    S.wfHidden.clear(); renderQStates();
+    if (!$("#o-wf").checked) { $("#o-wf").checked = true; plotBands(); } else applyWfVisibility();
+  });
+  $("#plot-bands")._exportFig = () => {
+    const el = $("#plot-bands");
+    if ($("#wf-export").checked || !el.data.some((t) => t.legend === "legend2")) return null;
+    const lay = Object.assign({}, el.layout); delete lay.legend2;
+    return { fig: { data: el.data.map((t) => (t.legend === "legend2" ? Object.assign({}, t, { showlegend: false }) : t)), layout: lay }, height: 470 };
+  };
   ["#o-carriers", "#o-field", "#o-pot", "#o-rho", "#o-dep", "#o-wf", "#o-valleys", "#o-vac", "#o-shade", "#o-units"].forEach((id) => $(id).addEventListener("change", plotBands));
   ["#o-xmin", "#o-xmax"].forEach((id) => $(id).addEventListener("change", () => {
     const sc = $("#o-units").value === "um" ? 1000 : 1, a = $("#o-xmin").value, b = $("#o-xmax").value;
@@ -444,7 +454,7 @@ function renderProps() {
       if (m.ncomp >= 2) { h += slider("y", +it.y || 0, graded ? "y at top" : "y"); if (graded && it.y_end !== null && it.y_end !== "" && it.y_end !== undefined) h += slider("y_end", +it.y_end, "y at bottom"); }
       h += `<label></label><label><input type="checkbox" data-f="graded" ${graded ? "checked" : ""}> Linearly graded composition</label>`;
     }
-    h += `<label>Thickness</label><div class="pair"><input type="number" data-f="thickness" min="0.01" step="0.5" value="${it.thickness}"> nm</div>
+    h += `<label>Thickness</label><div class="pair"><input type="number" data-f="thickness" min="0" step="1" title="The arrows change the thickness by 1 nm; any value can be typed" value="${it.thickness}"> nm</div>
       <div class="sec-h">Doping</div>
       <label>Type</label><select data-f="doping_type"><option value="none">Undoped</option><option value="n">n-type (donors)</option><option value="p">p-type (acceptors)</option></select>`;
     if (it.doping_type === "n" || it.doping_type === "p") {
@@ -539,7 +549,7 @@ function renderQStates() {
   let h = `<div class="qhead">Quantum regions: ${reg || "none"}. States bound in each well or channel (the lowest two per well and band), energies relative to E<sub>F</sub>.</div>`;
   if (Q.transitions.length) {
     h += `<table><thead><tr><th>Quantum well</th><th>Transition</th><th class="r">Energy (eV)</th><th class="r">Wavelength (nm)</th><th class="r" title="Electron-hole envelope overlap |⟨ψe|ψh⟩|², which sets the radiative rate">Overlap |⟨ψ<sub>e</sub>|ψ<sub>h</sub>⟩|²</th></tr></thead><tbody>`
-      + Q.transitions.map((t) => `<tr><td>${esc(t.layer)}</td><td>${esc(t.electron)}–${esc(t.hole)}</td><td class="r">${fmt(t.E, 4)}</td><td class="r">${t.wavelength ? t.wavelength.toFixed(1) : "–"}</td><td class="r">${fmt(t.overlap, 3)}</td></tr>`).join("")
+      + Q.transitions.map((t) => `<tr><td>${esc(t.layer)}</td><td>${esc(t.electron)}–${esc(t.hole)}${t.quasi ? ' <span class="quasi" title="One of the two states is quasi-bound: it can tunnel out of the well through a thin barrier">(quasi-bound)</span>' : ""}</td><td class="r">${fmt(t.E, 4)}</td><td class="r">${t.wavelength ? t.wavelength.toFixed(1) : "–"}</td><td class="r">${fmt(t.overlap, 3)}</td></tr>`).join("")
       + `</tbody></table>`;
   }
   if (Q.states.length) {
@@ -549,7 +559,7 @@ function renderQStates() {
       + (kinds.has("e") ? `<button data-wf="e">Electrons only</button>` : "") + (kinds.has("h") ? `<button data-wf="h">Holes only</button>` : "")
       + `<span class="hint">or tick states below</span></div>`;
     h += `<table><thead><tr><th title="Show this state's |ψ|² on the band diagram">Plot</th><th>State</th><th>Layer</th><th class="r">E − E<sub>F</sub> (eV)</th><th class="r">Sheet density (cm⁻²)</th><th class="r">Centroid (nm)</th></tr></thead><tbody>`
-      + Q.states.map((t, i) => `<tr><td><input type="checkbox" class="wf-cb" data-k="${esc(keys[i])}"${S.wfHidden.has(keys[i]) ? "" : " checked"}></td><td>${esc(t.name)}</td><td>${esc(t.layer)}</td><td class="r">${fmt(t.E, 4)}</td><td class="r">${t.density > 1 ? sci(t.density) : "< 1"}</td><td class="r">${t.centroid.toFixed(1)}</td></tr>`).join("")
+      + Q.states.map((t, i) => `<tr><td><input type="checkbox" class="wf-cb" data-k="${esc(keys[i])}"${S.wfHidden.has(keys[i]) ? "" : " checked"}></td><td>${esc(t.name)}${t.quasi ? ' <span class="quasi" title="Quasi-bound: the level lies above the far side of a thin barrier, so the carrier can tunnel out. Shown for the plot and the transition; its charge is in the subbands of the region">(quasi-bound)</span>' : ""}</td><td>${esc(t.layer)}</td><td class="r">${fmt(t.E, 4)}</td><td class="r">${t.quasi ? "–" : t.density > 1 ? sci(t.density) : "< 1"}</td><td class="r">${t.centroid.toFixed(1)}</td></tr>`).join("")
       + `</tbody></table>`;
   } else h += `<div class="qhead">No bound states in the quantum regions.</div>`;
   box.innerHTML = h;
@@ -719,7 +729,7 @@ function plotBands() {
     const fin = (a) => a.filter((v) => v !== null && isFinite(v));
     const lo = Math.min(...fin(B.Ev)), hi = Math.max(...fin(B.Ec)), A = 0.045 * Math.max(hi - lo, 0.5);
     const keys = qKeys(Qd.states), ext = [];
-    const labs = Qd.states.map((st) => `${esc(st.name)} · ${esc(st.layer)}`);
+    const labs = Qd.states.map((st) => `${esc(st.name)} · ${esc(st.layer)}${st.quasi ? " (quasi-bound)" : ""}`);
     labs.forEach((l, i) => { if (labs.filter((m) => m === l).length > 1) labs[i] = l + ` (${Qd.states[i].centroid.toFixed(0)} nm)`; });
     Qd.states.forEach((st, si) => {
       const vis = S.wfHidden.has(keys[si]) ? "legendonly" : true;
@@ -760,6 +770,7 @@ function plotBands() {
     lay.annotations.push({ x: left / 2, y: 1, xref: "x", yref: "paper", yanchor: "top", showarrow: false, text: esc(g.metal || "metal"), font: { size: 11, color: "#343a40" } });
     if (!rng) lay.xaxis.range = [left, xs[xs.length - 1]];
   }
+  $("#wf-tools").classList.toggle("hidden", !lay.legend2);
   react("plot-bands", tr, lay).then(() => { bindWfLegend(); fitWfLegend(); });
   // ---- carriers
   const showC = $("#o-carriers").checked, showF = $("#o-field").checked;

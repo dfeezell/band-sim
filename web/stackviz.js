@@ -343,7 +343,10 @@ function addPlotBar(el, csvFn) {
     else if (k === "out") zoomBy(2);
     else if (k === "reset") resetPlot(el);
     else if (k === "csv") csvFn();
-    else Plotly.downloadImage(el, { format: k, width: el.clientWidth, height: el.clientHeight, scale: k === "png" ? 4 : 1, filename: `${slug()}_${el.id.replace("plot-", "")}` });
+    else {
+      const ex = el._exportFig ? el._exportFig() : null;        // a plot may export a trimmed copy (e.g. without a legend)
+      Plotly.downloadImage(ex ? ex.fig : el, { format: k, width: el.clientWidth, height: ex ? ex.height : el.clientHeight, scale: k === "png" ? 4 : 1, filename: `${slug()}_${el.id.replace("plot-", "")}` });
+    }
   });
   $(".pb[data-pb=zoom]", bar).classList.add("on");
   el.addEventListener("dblclick", () => resetPlot(el));

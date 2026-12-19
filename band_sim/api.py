@@ -15,7 +15,7 @@ from .materials import VACUUM_VM
 from .poisson import solve
 from . import quantum as QM
 
-VERSION = "0.3.5"
+VERSION = "0.3.6"
 
 
 def _clean(v):
@@ -415,9 +415,9 @@ def _quantum_out(st, info, shown, r_cl):
             name = f"{s_['band']}{s_['index']}"
         c = s_["cells"]
         p2 = s_["psi"] ** 2
-        k = int(c[np.argmin(np.abs(st["x"][c] - s_["centroid"]))])
+        k = int(c[int(np.argmax(p2))])            # the layer of the state's peak (a tilted well's centroid can sit in the barrier)
         states.append(dict(name=name, kind=s_["kind"], band=s_["band"], valley=s_["valley"], index=s_["index"],
-                           region=s_["region"], E=s_["E"], density=s_["density"], centroid=s_["centroid"],
+                           region=s_["region"], E=s_["E"], density=s_["density"], centroid=s_["centroid"], quasi=bool(s_.get("quasi")),
                            layer=st["layers"][int(st["layer"][k])]["label"], _li=int(st["layer"][k]),
                            x=st["x"][c], psi2=p2 / max(float(p2.max()), 1e-30), _psi=s_["psi"], _cells=c))
     # lowest transition of each quantum well: the lowest electron and the highest hole state of the well's region
@@ -447,7 +447,7 @@ def _quantum_out(st, info, shown, r_cl):
             continue                                   # type II: electron and hole in different layers
         ov = float(np.sum(e["_psi"] * hh["_psi"] * st["h"][e["_cells"]])) ** 2
         dE = e["E"] - hh["E"]
-        trans.append(dict(layer=Ls[li]["label"], electron=e["name"], hole=hh["name"], E=dE,
+        trans.append(dict(layer=Ls[li]["label"], electron=e["name"], hole=hh["name"], E=dE, quasi=e["quasi"] or hh["quasi"],
                           wavelength=1239.842 / dE if dE > 0 else None, overlap=ov))
     return dict(regions=info["regions"], outer=info["outer"], converged=info["converged"], warnings=info["warnings"],
                 states=states, transitions=trans,

@@ -280,3 +280,46 @@ def test_channel_next_to_region_edge_shows_electrons():
         st = api.equilibrium(d)["bands"]["quantum"]["states"]
         es = [s for s in st if s["kind"] == "e" and s["layer"] == layer]
         assert es and es[0]["E"] < 0, name
+
+
+def test_quasi_bound_state_in_tilted_last_well():
+    """Semipolar LED: the last well's e1 lies close to the top of its thin, tilted barrier toward the n side. It is
+    still shown, with a transition close to the other wells'; superlattices get no quasi-bound extras."""
+    q = api.equilibrium(_ex("ingan_mqw_led_semipolar.band.json"))["bands"]["quantum"]
+    last = [s for s in q["states"] if s["kind"] == "e" and s["layer"] == "MQW #5 / InGaN well"]
+    assert len(last) == 1
+    tr = {t["layer"]: t for t in q["transitions"]}
+    assert len(tr) == 5
+    assert abs(tr["MQW #5 / InGaN well"]["wavelength"] - tr["MQW #1 / InGaN well"]["wavelength"]) < 5
+    sl = api.equilibrium(_ex("sb_inas_gasb_t2sl.band.json"))["bands"]["quantum"]
+    assert not any(s["quasi"] for s in sl["states"])
+
+
+def test_quasi_bound_resonance_found():
+    """A well whose level lies above the far side of a thin barrier (a resonance): _quasi_bound isolates it."""
+    from band_sim.quantum import _quasi_bound
+    h = np.full(300, 0.1)                                      # 30 nm
+    x = np.cumsum(h) - h / 2
+    V = np.where(x < 10, 1.0, 0.0) + np.where((x >= 13) & (x < 15), 0.6, 0.0) + np.where(x >= 15, 0.6 - 0.05 * (x - 15), 0.0)
+    layer = np.where(x < 10, 0, np.where(x < 13, 1, 2))       # well 10-13 nm; barrier 0.6 eV falling to -0.15 eV
+    out = _quasi_bound(V, np.full(300, 0.2), h, False, False, layer, {1}, set())
+    assert 1 in out
+    E, psi = out[1]
+    assert 0.1 < E < 0.6 and np.sum(psi[(x >= 10) & (x < 13)] ** 2 * 0.1) > 0.5
+
+
+def test_density_continuous_across_region_edges():
+    """Tilted MQW (strong fields): carrier densities join smoothly where two quantum regions meet, and in the
+    depleted barriers they stay close to the classical value (continuum above the subband cutoff counted)."""
+    r = api.equilibrium(_ex("ingan_mqw_led_semipolar.band.json"))
+    rc = api.equilibrium(_ex("ingan_mqw_led_semipolar.band.json", quantum=False))
+    B = r["bands"]
+    x, n, p = np.array(B["x"]), np.array(B["n"]), np.array(B["p"])
+    for a, b in B["quantum"]["regions"][1:]:
+        i = int(np.searchsorted(x, a))
+        for c in (n, p):
+            if c[i - 1] > 1e-30 and c[i] > 1e-30:
+                assert abs(np.log10(c[i] / c[i - 1])) < 0.6, (a, c[i - 1], c[i])
+    xc, pc = np.array(rc["bands"]["x"]), np.array(rc["bands"]["p"])
+    k, kc = int(np.argmin(abs(x - 138))), int(np.argmin(abs(xc - 138)))
+    assert 0.2 < p[k] / pc[kc] < 5

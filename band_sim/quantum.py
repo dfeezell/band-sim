@@ -24,12 +24,16 @@ Wurtzite and Gamma valleys are taken isotropic. Holes: heavy and light holes wit
 """
 import numpy as np
 
+
 from .constants import KB_EV
 
 HB2M = 0.0380998          # hbar^2 / (2 m0), eV nm^2
 DOS2D = 4.17675e18        # m0 q / (pi hbar^2): 2D DOS per unit mass, m^-2 eV^-1 (spin included)
 MARGIN = 30.0             # nm of each side of a heterointerface in the automatic quantum region
-MAX_CELLS = 1500          # largest region solved (dense eigensolver: time grows as the cube)
+MAX_CELLS = 1500
+NC1 = 2.50938e25           # m^-3: 2 (m0 kT / 2 pi hbar^2)^1.5 at 300 K (effective DOS for unit mass)
+BLEND = 2.0               # nm: densities of two neighbouring regions are blended over this distance each side of the cut
+PAD = 6.0                 # nm of padding beyond each artificial region edge (solved, its density not used)
 H_QUANTUM = 0.2           # nm: largest cell inside a quantum region (resolves heavy holes at 300 K; see the audit)
 STATE_CUT = 15.0          # subbands up to E_F + 15 kT are counted in the density
 
@@ -207,13 +211,39 @@ def solve_states(st, phi, regs, q):
     """Subbands of every quantum region at potential phi. Returns the density terms and the state list."""
     kT = KB_EV * st["T"]
     terms, shown = [], []
-    for ri, (i0, i1) in enumerate(regs):
+    ncell = len(st["x"])
+    for ri, (c0, c1) in enumerate(regs):
+        # Solve on the region padded by PAD nm at each artificial edge, and use the density of the core only. An
+        # artificial wall in a strong field is a barrier the carriers pile up against (or are pushed away from); the
+        # padding moves that error outside the cells whose density is used, so neighbouring regions join smoothly.
+        i0, i1 = c0, c1
+        while i0 > 0 and st["mats"][i0 - 1]["crystal"] != "amorph" and st["x"][c0] - st["x"][i0 - 1] <= PAD:
+            i0 -= 1
+        while i1 < ncell - 1 and st["mats"][i1 + 1]["crystal"] != "amorph" and st["x"][i1 + 1] - st["x"][c1] <= PAD:
+            i1 += 1
         idx = np.arange(i0, i1 + 1)
+        core = (idx >= c0) & (idx <= c1)
+        # Where two regions meet, their densities are blended over BLEND nm each side of the shared edge (weights
+        # add up to one), so the carrier density stays continuous across the cut.
+        wgt = core.astype(float)
+        xc = st["x"][idx]
+        for k, (e0, e1) in enumerate(regs):
+            if k == ri:
+                continue
+            if e1 + 1 == c0:                                     # neighbour above: shared face at the top of the core
+                xe = st["x"][c0] - st["h"][c0] / 2
+                s_ = xc - xe
+                wgt = np.where(np.abs(s_) < BLEND, np.clip(0.5 + s_ / (2 * BLEND), 0, 1), wgt)
+            if e0 - 1 == c1:                                     # neighbour below
+                xe = st["x"][c1] + st["h"][c1] / 2
+                s_ = xe - xc
+                wgt = np.where(np.abs(s_) < BLEND, np.clip(0.5 + s_ / (2 * BLEND), 0, 1), wgt)
+        use = wgt > 0
         h = st["h"][idx]
         ph = phi[idx]
-        dia = any(m["crystal"] == "dia" for m in st["mats"][i0:i1 + 1])
+        dia = any(m["crystal"] == "dia" for m in st["mats"][c0:c1 + 1])
         real_top = i0 == 0 or st["mats"][i0 - 1]["crystal"] == "amorph"         # the surface or an insulator
-        real_bot = i1 == len(st["x"]) - 1 or st["mats"][i1 + 1]["crystal"] == "amorph"
+        real_bot = i1 == ncell - 1 or st["mats"][i1 + 1]["crystal"] == "amorph"
         for kind in ("e", "h"):
             if (kind == "e" and not q.get("electrons", True)) or (kind == "h" and not q.get("holes", True)):
                 continue
@@ -222,16 +252,20 @@ def solve_states(st, phi, regs, q):
                 continue
             # local band edges relative to E_F; hole energies counted downward (positive into the valence band)
             Vs = {lab: ((E - ph) if kind == "e" else -(E - ph)) for lab, (E, mz, md) in arrs.items()}
-            vmin = min(float(np.min(V[arrs[lab][2] > 0])) if np.any(arrs[lab][2] > 0) else np.inf for lab, V in Vs.items())
-            wells_here = _well_layers(st, kind) & set(int(v) for v in st["layer"][idx])
+            vmin = min(float(np.min(V[core & (arrs[lab][2] > 0)])) if np.any(core & (arrs[lab][2] > 0)) else np.inf for lab, V in Vs.items())
+            wells_here = _well_layers(st, kind) & set(int(v) for v in st["layer"][idx[core]])
             if not wells_here and vmin > 20 * kT:
                 continue                         # no well and no carriers of this kind here: nothing to quantize
             for lab, (E, mz, md) in arrs.items():
                 if not np.any(md > 0):
                     continue
                 V = Vs[lab]
-                if float(np.min(V[md > 0])) > vmin + max(0.3, 12 * kT):
-                    continue                     # a valley far above the lowest one: negligible
+                Nv = NC1 * (st["T"] / 300.0) ** 1.5 * md * np.sqrt(mz)                 # 3D effective DOS of this valley, m^-3
+                if not np.any(core & (md > 0)) or float(np.min(V[core & (md > 0)])) > vmin + max(0.3, 12 * kT):
+                    # a valley far above the lowest one: classical (Boltzmann) density, as outside the region
+                    terms.append(dict(kind=kind, idx=idx[use], tail=Nv[use] * wgt[use], V0=V[use].copy(), Q=np.ones(int(use.sum())),
+                                      phiref=ph[use].copy()))
+                    continue
                 w, psi = eigenstates(V, mz, h, signed=True)
                 psi2 = psi ** 2
                 # Density: at an artificial edge of the region (not the surface or an insulator), average the
@@ -245,19 +279,27 @@ def solve_states(st, phi, regs, q):
                     sets = [(w, psi2, 0.5), (w2, p22, 0.5)]
                 # subbands up to E_F + 15 kT, and always the lowest three: when every level starts above that cutoff
                 # (low temperature, levels pushed up by confinement) they must still be able to move down to E_F
+                ecut = max(STATE_CUT * kT, float(w[min(2, len(w) - 1)]) + 1e-9)
                 for ws, ps2, wt in sets:
-                    keep = np.nonzero((ws < STATE_CUT * kT) | (np.arange(len(ws)) < 3))[0]
+                    keep = np.nonzero(ws < ecut)[0]
                     A = wt * ps2[keep] * 1e9 * (md * DOS2D * kT)[None, :]      # m^-3 per unit of ln(1+e^eta)
                     if len(keep):
-                        terms.append(dict(kind=kind, idx=idx, A=A, E=ws[keep], phiref=ph.copy()))
+                        terms.append(dict(kind=kind, idx=idx[use], A=A[:, use] * wgt[use][None, :], E=ws[keep], phiref=ph[use].copy()))
+                # carriers above the cutoff (the continuum far above E_F): classical, Boltzmann density of the part
+                # of the band above the cutoff energy. It matters only where the band edge itself is far from E_F
+                # (depleted barriers), where it keeps the density continuous with the classical one outside.
+                u = np.maximum(ecut - V[use], 0.0) / kT
+                Qu = erfc(np.sqrt(u)) + 2.0 * np.sqrt(u / np.pi) * np.exp(-u)            # Gamma(3/2, u) / Gamma(3/2)
+                terms.append(dict(kind=kind, idx=idx[use], tail=Nv[use] * wgt[use], V0=V[use].copy(), Q=Qu, phiref=ph[use].copy()))
                 # bound states for display: below both region edges, in the lowest valleys only
-                if float(np.min(V[md > 0])) > vmin + 0.1:
+                if float(np.min(V[core & (md > 0)])) > vmin + 0.1:
                     continue
                 dens_all = (psi2 * (h * md * DOS2D * kT)[None, :]).sum(axis=1) * np.logaddexp(0.0, -w / kT) * 1e-4
                 bound = _confined(w, psi2, V, h, real_top, real_bot,
-                                  st["layer"][idx], wells=_well_layers(st, kind) & set(int(v) for v in st["layer"][idx]),
-                                  dens=dens_all)
+                                  st["layer"][idx], wells=wells_here, dens=dens_all, core=core)
                 name = (DIA_NAMES.get(lab) if dia else None) or E_NAMES.get(lab, lab)
+                quasi = _quasi_bound(V, mz, h, real_top, real_bot, st["layer"][idx], wells_here,
+                                     {int(st["layer"][idx][int(np.argmax(psi2[s_]))]) for s_ in bound})
                 for j, s in enumerate(bound):
                     occ = np.logaddexp(0.0, -w[s] / kT)
                     dens = float(np.sum(psi2[s] * h * 1e-9 * 1e9 * md * DOS2D * kT * occ)) * 1e-4      # cm^-2
@@ -266,7 +308,46 @@ def solve_states(st, phi, regs, q):
                                       E=float(w[s] if kind == "e" else -w[s]),
                                       density=dens, centroid=float(np.sum(p2 * h * st["x"][idx])),
                                       cells=idx, psi=psi[s]))
+                for L, (Eq, pq) in quasi.items():
+                    p2 = pq ** 2
+                    shown.append(dict(region=ri, kind=kind, band=lab, valley=name, index=1, quasi=True,
+                                      E=float(Eq if kind == "e" else -Eq), density=0.0,
+                                      centroid=float(np.sum(p2 * h * st["x"][idx])), cells=idx, psi=pq))
     return terms, shown
+
+
+def _quasi_bound(V, mz, h, wall_top, wall_bot, layer, wells, have):
+    """Lowest quasi-bound state of each well layer that has no bound state shown (display only).
+
+    In a strong field the level of a well can lie above the far side of a thin barrier: the electron tunnels out, and
+    in the finite region the resonance mixes with the states beyond, so no single eigenstate sits in the well. For the
+    plot and the e1-h1 transition the barrier is held at its peak beyond the peak (V replaced by its running maximum
+    going away from the well), which isolates the resonance; its energy and envelope are those of the well state."""
+    out = {}
+    if len(wells) != 1:
+        return out                         # superlattices and coupled wells (one region, many wells): minibands, not this
+    for L in sorted(wells):
+        if L in have:
+            continue
+        cells = np.flatnonzero(layer == L)
+        if not len(cells):
+            continue
+        a, b = int(cells[0]), int(cells[-1])
+        Vc = V.copy()
+        Vc[b + 1:] = np.maximum.accumulate(V[b + 1:]) if b + 1 < len(V) else Vc[b + 1:]
+        Vc[:a] = np.maximum.accumulate(V[:a][::-1])[::-1] if a > 0 else Vc[:a]
+        top = min(Vc[0] if a > 0 else np.inf, Vc[-1] if b + 1 < len(V) else np.inf)
+        if not np.isfinite(top) or top - float(V[a:b + 1].min()) < 0.02:
+            continue
+        w, ps = eigenstates(Vc, mz, h, signed=True)
+        for s in range(min(len(w), 6)):
+            if w[s] >= top:
+                break
+            p2 = ps[s] ** 2 * h
+            if p2[a:b + 1].sum() > 0.3:                  # held in this well (not a state of another layer)
+                out[L] = (float(w[s]), ps[s])
+                break
+    return out
 
 
 def _well_layers(st, kind):
@@ -282,7 +363,7 @@ def _well_layers(st, kind):
     return out
 
 
-def _confined(w, psi2, V, h, wall_top, wall_bot, layer, per_layer=2, total=4, wells=None, dens=None):
+def _confined(w, psi2, V, h, wall_top, wall_bot, layer, per_layer=2, total=4, wells=None, dens=None, core=None):
     """Indices of the states held by the potential itself, not by the artificial walls of the region.
 
     At the state's energy, the classically allowed zone (V < E) that holds most of its probability must not touch
@@ -319,6 +400,8 @@ def _confined(w, psi2, V, h, wall_top, wall_bot, layer, per_layer=2, total=4, we
         if pw[near].sum() > 0.1:
             continue
         k = int((a + b - 1) // 2)
+        if core is not None and not core[int(np.argmax(pw))]:
+            continue                         # a state of the padding (a neighbouring region's well): shown there
         L = int(layer[int(a + np.argmax(pw[a:b]))])
         if wells and L not in wells:
             continue                         # in a region with quantum wells, show only the states of the wells
@@ -335,15 +418,22 @@ def _confined(w, psi2, V, h, wall_top, wall_bot, layer, per_layer=2, total=4, we
 
 def apply_terms(terms, phi, kT, n, p, dn, dp):
     """Replace the classical densities in the quantum regions (in place). n, p, dn, dp: cell arrays."""
-    done_e, done_h = set(), set()
-    for t in terms:
+    for t in terms:                     # first clear every cell a term covers (blended regions overlap) ...
+        if t["kind"] == "e":
+            n[t["idx"]] = 0.0; dn[t["idx"]] = 0.0
+        else:
+            p[t["idx"]] = 0.0; dp[t["idx"]] = 0.0
+    for t in terms:                     # ... then add the subbands and tails
         idx = t["idx"]
-        key = (int(idx[0]), int(idx[-1]))
-        if t["kind"] == "e" and key not in done_e:
-            n[idx] = 0.0; dn[idx] = 0.0; done_e.add(key)
-        if t["kind"] == "h" and key not in done_h:
-            p[idx] = 0.0; dp[idx] = 0.0; done_h.add(key)
         d = phi[idx] - t["phiref"]
+        if "tail" in t:
+            # Boltzmann tail above the cutoff; the cutoff moves with the subbands (by -d), so Q stays fixed
+            v = t["tail"] * t["Q"] * np.exp(np.minimum(-(t["V0"] - (d if t["kind"] == "e" else -d)) / kT, 700.0))
+            if t["kind"] == "e":
+                n[idx] += v; dn[idx] += v / kT
+            else:
+                p[idx] += v; dp[idx] -= v / kT
+            continue
         if t["kind"] == "e":
             eta = (-t["E"][:, None] + d[None, :]) / kT
             n[idx] += np.sum(t["A"] * np.logaddexp(0.0, eta), axis=0)
@@ -352,6 +442,14 @@ def apply_terms(terms, phi, kT, n, p, dn, dp):
             eta = (-t["E"][:, None] - d[None, :]) / kT
             p[idx] += np.sum(t["A"] * np.logaddexp(0.0, eta), axis=0)
             dp[idx] -= np.sum(t["A"] * _sigmoid(eta), axis=0) / kT
+
+
+def erfc(x):
+    """Complementary error function for x >= 0 (numpy only; Numerical Recipes erfcc, relative error < 1.2e-7)."""
+    x = np.asarray(x, dtype=float)
+    t = 1.0 / (1.0 + 0.5 * x)
+    return t * np.exp(-x * x - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (
+        0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))))
 
 
 def _sigmoid(z):

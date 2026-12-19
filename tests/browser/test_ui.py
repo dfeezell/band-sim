@@ -308,6 +308,8 @@ def test_edit_undo_redo(app):
     inp.press("Tab")              # commits the value (change event), as a user would
     app.wait_solved()
     assert app.pg.evaluate("S.design.stack[0].thickness") == pytest.approx(t0 / 4)
+    # the arrows step the thickness by whole nanometres
+    assert inp.get_attribute("step") == "1" and app.pg.evaluate("(() => { const e = document.createElement('input'); e.type = 'number'; e.min = 0; e.step = 1; e.value = 3; e.stepUp(); return e.value; })()") == "4"
     s1 = app.summary()
     assert _same_summary(s0, s1), "editing the thickness did not change the result"
     app.mark(); app.pg.click("#btn-undo"); app.wait_solved()
@@ -315,6 +317,8 @@ def test_edit_undo_redo(app):
     assert not _same_summary(s0, app.summary())
     app.mark(); app.pg.click("#btn-redo"); app.wait_solved()
     assert app.pg.evaluate("S.design.stack[0].thickness") == pytest.approx(t0 / 4)
+    # the arrows step the thickness by whole nanometres
+    assert inp.get_attribute("step") == "1" and app.pg.evaluate("(() => { const e = document.createElement('input'); e.type = 'number'; e.min = 0; e.step = 1; e.value = 3; e.stepUp(); return e.value; })()") == "4"
     assert not _same_summary(s1, app.summary())
     # keyboard shortcuts
     app.pg.click("#tabs button[data-tab=bands]")
@@ -322,6 +326,8 @@ def test_edit_undo_redo(app):
     assert app.pg.evaluate("JSON.stringify(S.design)") == d0
     app.mark(); app.pg.keyboard.press("Control+Shift+z"); app.wait_solved()
     assert app.pg.evaluate("S.design.stack[0].thickness") == pytest.approx(t0 / 4)
+    # the arrows step the thickness by whole nanometres
+    assert inp.get_attribute("step") == "1" and app.pg.evaluate("(() => { const e = document.createElement('input'); e.type = 'number'; e.min = 0; e.step = 1; e.value = 3; e.stepUp(); return e.value; })()") == "4"
     assert not app.errors, app.errors
 
 
@@ -624,6 +630,19 @@ def test_wavefunction_toggles(app, tmp_path):
     assert app.pg.evaluate(WF_VIS) == 1
     app.pg.locator("#plot-bands g.legend2 g.traces").nth(2).dblclick(); app.pg.wait_for_timeout(900)   # fast double-click: all back
     assert app.pg.evaluate(WF_VIS) == app.pg.locator("#qstates .wf-cb").count()
+    # "Show all states" by the plot
+    app.pg.click("#qstates [data-wf=none]"); app.pg.wait_for_timeout(300)
+    assert app.pg.evaluate(WF_VIS) == 0 and app.pg.is_visible("#wf-all")
+    app.pg.click("#wf-all"); app.pg.wait_for_timeout(300)
+    assert app.pg.evaluate(WF_VIS) == app.pg.locator("#qstates .wf-cb").count()
+    # SVG export: the state legend only when asked for
+    btn = app.pg.locator("#plot-bands").locator("xpath=..").locator("[data-pb=svg]")
+    _, svg = app.download(lambda: btn.click())
+    assert "Wavefunctions" not in svg and "E<" not in svg[:0]
+    app.pg.check("#wf-export")
+    _, svg2 = app.download(lambda: btn.click())
+    assert "Wavefunctions" in svg2
+    app.pg.uncheck("#wf-export")
     probs = app.check("wavefunction toggles")
     # a new structure shows every state again
     app.pg.click("#qstates [data-wf=none]"); app.pg.wait_for_timeout(300)

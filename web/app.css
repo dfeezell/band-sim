@@ -169,6 +169,12 @@ h4.tt { margin: 14px 12px 4px; font-size: 13px; }
 .plot-bar .pb { border: 1px solid var(--line); background: #fff; border-radius: 5px; padding: 2px 8px; font-size: 12px; cursor: pointer; color: var(--ink-2); }
 .plot-bar .pb:hover { background: var(--line-2); }
 .plot-bar .pb.on { background: var(--accent-soft); border-color: var(--accent-2); color: var(--accent); }
+.wf-tools { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-2); }
+.wf-tools.hidden { display: none; }
+.wf-tools .pb { border: 1px solid var(--line); background: #fff; border-radius: 5px; padding: 2px 8px; font-size: 12px; cursor: pointer; color: var(--ink-2); }
+.wf-tools .pb:hover { background: var(--line-2); }
+.wf-tools label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.qstates .quasi { color: var(--muted); font-size: 11px; }
 .plot-bar-wrap { display: flex; justify-content: flex-end; padding: 6px 12px 0; }
 
 /* ---------- stack diagram ---------- */

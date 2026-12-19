@@ -104,7 +104,10 @@ MOS channel). A homojunction has no region; choose <i>Region from–to</i> to se
 0.2 nm so that heavy holes are resolved; a region longer than about 750 nm is too large for the eigensolver and stays classical (with a
 warning). The surface and an insulator are real walls (ψ = 0). At an edge that only bounds the region, the density is the average of
 the subbands with ψ = 0 and with zero slope there: for a flat band the two standing-wave sets add up to the bulk density, so a region
-ending in a doped layer joins the classical density outside without an artificial dip.</p>
+ending in a doped layer joins the classical density outside without an artificial dip. Each region is solved 6 nm beyond such an
+edge and only its own density is used, so carriers do not pile up against an artificial wall in a strong field; where two regions
+meet, their densities are blended over 2 nm on each side of the cut. Subbands up to 15 kT above E<sub>F</sub> are counted; the
+continuum above that cutoff is added classically (Boltzmann), which keeps the density right in depleted barriers far from E<sub>F</sub>.</p>
 <p><b>Valleys and masses.</b> Γ valleys and the nitrides are isotropic. For (001) cubic growth the X valleys split into the valley along
 the growth direction (m<sub>z</sub> = m<sub>l</sub>; called Δ2 in Si and Ge) and the in-plane ones (m<sub>z</sub> = m<sub>t</sub>; Δ4), and the four L valleys have
 m<sub>z</sub> = 3m<sub>l</sub>m<sub>t</sub>/(m<sub>t</sub> + 2m<sub>l</sub>). Heavy and light holes use their [001] masses 1/(γ<sub>1</sub> ∓ 2γ<sub>2</sub>). This is the single-band
@@ -113,7 +116,9 @@ and the nitrides have one hole band.</p>
 <p><b>What is shown.</b> On the band diagram each bound state is drawn at its energy with its probability density |ψ|² (electrons
 upward, holes downward; the <i>Wavefunctions</i> box hides them all), the lowest two per well and band. Each state has its own entry in the
 legend under the diagram: click it to hide or show that state, double-click to show it alone (double-click again for all; toggling never moves the axes). The ticks in the
-<i>Plot</i> column of the states table, and its All / None / Electrons only / Holes only buttons, do the same. The <i>Quantum states</i> card lists
+<i>Plot</i> column of the states table, and its All / None / Electrons only / Holes only buttons, do the same. <i>Show all states</i> above the diagram brings every state back; the state legend is left out of PNG/SVG
+downloads unless <i>State legend in PNG/SVG</i> is ticked. A well whose level lies above the far side of a thin, tilted barrier
+(the carrier can tunnel out) is still shown, marked <i>quasi-bound</i>: its level is found with the barrier held at its peak. The <i>Quantum states</i> card lists
 the states with their energy, sheet density and centroid, and for every type-I quantum well its lowest transition e1–h1 (energy,
 wavelength and electron–hole overlap |⟨ψ<sub>e</sub>|ψ<sub>h</sub>⟩|², which sets the radiative rate). A state counts as bound when the potential,
 not the edge of the region, holds it; quasi-bound states of a well in a strong field are included. The Sweep tab can plot the
