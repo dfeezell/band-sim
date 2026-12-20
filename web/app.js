@@ -217,6 +217,7 @@ function initToolbar() {
   g("#g-offsets", (el) => (S.design.polarization.offsets = el.value));
   g("#g-zboffsets", (el) => (S.design.polarization.zb_offsets = el.value));
   g("#g-polset", (el) => (S.design.polarization.set = el.value));
+  g("#g-shear", (el) => (S.design.polarization.shear = el.value));
   g("#g-top", (el) => (S.design.top_contact.type = el.value));
   g("#g-barrier", (el) => (S.design.top_contact.barrier = +el.value || 0));
   g("#g-bot", (el) => (S.design.bottom_contact.type = el.value));
@@ -286,6 +287,7 @@ function syncToolbar() {
   $("#g-offsets").value = d.polarization.offsets === "vm2003" ? "vm2003" : "70:30";
   $("#g-zboffsets").value = ["vm2001", "linear"].includes(d.polarization.zb_offsets) ? d.polarization.zb_offsets : "auto";
   $("#g-polset").value = ["romanov", "ambacher2002", "prodhomme2013", "ambacher2021", "karpov2007", "dreyer2016", "auto"].includes(d.polarization.set) ? d.polarization.set : "romanov";
+  $("#g-shear").value = d.polarization.shear === "romanov2006" ? "romanov2006" : "textbook";
   $("#g-top").value = d.top_contact.type;
   $("#g-barrier").value = d.top_contact.barrier ?? 1.0;
   $("#g-barrier-w").style.display = d.top_contact.type === "schottky" ? "" : "none";

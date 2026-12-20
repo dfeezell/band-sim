@@ -98,11 +98,15 @@ def wz_strain(mat, a_sub, c_sub, theta_deg):
     return eps_of(u)
 
 
-def wz_polarization(mat, eps, theta_deg):
-    """Spontaneous and piezoelectric polarization (C/m^2) projected on the growth normal."""
+def wz_polarization(mat, eps, theta_deg, shear_factor=2.0):
+    """Spontaneous and piezoelectric polarization (C/m^2) projected on the growth normal.
+
+    shear_factor = 2 is the textbook form: e15 is a Voigt constant and multiplies the engineering shear strain
+    2 eps_xz. shear_factor = 1 reproduces Romanov et al., JAP 100, 023522 (2006), Eq. 14, which writes e15 eps_xz
+    (and the SiLENSe-era papers that use it): their zero crossing for InGaN/GaN is ~45 deg instead of ~39 deg."""
     n = wz_normal(theta_deg)
-    P_pz = np.array([2 * mat["e15"] * eps[0, 2],
-                     2 * mat["e15"] * eps[1, 2],
+    P_pz = np.array([shear_factor * mat["e15"] * eps[0, 2],
+                     shear_factor * mat["e15"] * eps[1, 2],
                      mat["e31"] * (eps[0, 0] + eps[1, 1]) + mat["e33"] * eps[2, 2]])
     P_sp = np.array([0.0, 0.0, mat["Psp"]])
     return float(P_sp @ n), float(P_pz @ n)

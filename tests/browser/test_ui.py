@@ -671,3 +671,20 @@ def test_every_example_with_quantum(app):
             probs.append(f"{ex}: Schrodinger-Poisson did not converge")
         probs += app.check(f"{ex} / quantum")
     assert not probs and not app.errors, "\n".join(probs + app.errors)
+
+
+def test_shear_convention(app):
+    """The e15 shear-term option changes semipolar fields only, and is saved with the design."""
+    app.load("ingan_mqw_led_semipolar.band.json")
+    assert app.pg.is_visible("#g-shear") and app.pg.input_value("#g-shear") == "textbook"
+    fy = "document.getElementById('plot-field').data[0].y.slice()"
+    f0 = app.pg.evaluate(fy)
+    app.mark(); app.pg.select_option("#g-shear", "romanov2006"); app.wait_solved()
+    assert app.pg.evaluate("S.design.polarization.shear") == "romanov2006"
+    f1 = app.pg.evaluate(fy)
+    assert len(f1) == len(f0) and max(abs(a - b) for a, b in zip(f0, f1)) > 0.1 * max(abs(v) for v in f0)
+    probs = app.check("Romanov 2006 shear term")
+    app.mark(); app.pg.select_option("#g-shear", "textbook"); app.wait_solved()
+    f2 = app.pg.evaluate(fy)
+    assert max(abs(a - b) for a, b in zip(f0, f2)) < 1e-6 * max(abs(v) for v in f0)
+    assert not probs, probs

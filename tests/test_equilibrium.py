@@ -84,6 +84,34 @@ def test_semipolar_zero_crossing():
     assert 37.5 < cross < 40
 
 
+def test_shear_convention_romanov2006():
+    """The 'romanov2006' shear option (e15*eps_xz, Romanov 2006 Eq. 14) reproduces Fig. 2 of Feezell et al.,
+    J. Display Technol. 9, 190 (2013): In0.20GaN on GaN, |dP| = 0.029 C/m^2 on c-plane, ~0.006 at 75 and 105 deg,
+    zero near 45 deg. c-plane and m-plane are unchanged; the textbook default gives ~0.010 at 75 deg."""
+    g, m = M.alloy("GaN"), M.alloy("InGaN", 0.20)
+    def dP(th, f):
+        a = sum(S.wz_polarization(m, S.wz_strain(m, g["a"], g["c"], th), th, f))
+        b = sum(S.wz_polarization(g, S.wz_strain(g, g["a"], g["c"], th), th, f))
+        return a - b
+    assert abs(dP(0, 1.0)) == pytest.approx(0.029, abs=0.001)
+    assert dP(0, 1.0) == pytest.approx(dP(0, 2.0)) and abs(dP(90, 1.0)) < 1e-12
+    assert abs(dP(75, 1.0)) == pytest.approx(0.006, abs=0.001) and abs(dP(105, 1.0)) == pytest.approx(0.006, abs=0.001)
+    assert abs(dP(75, 2.0)) == pytest.approx(0.010, abs=0.001)
+    ths = np.linspace(30, 60, 301)
+    cross = ths[np.argmax(np.sign([dP(t, 1.0) for t in ths]) != np.sign(dP(30, 1.0)))]
+    assert 43 < cross < 47
+    # and through the design key
+    from band_sim import structure as ST
+    jump = []
+    for sh in ("textbook", "romanov2006"):
+        d = dict(stack=[dict(kind="layer", material="GaN", thickness=20), dict(kind="layer", material="InGaN", x=0.2, thickness=3),
+                        dict(kind="layer", material="GaN", thickness=20)], orientation=dict(theta=75), polarization=dict(shear=sh))
+        st = ST.build(ST.with_defaults(d))
+        Pn = np.asarray(st["Pn"])
+        jump.append(Pn.max() - Pn.min())
+    assert jump[1] == pytest.approx(0.6 * jump[0], rel=0.1)
+
+
 def test_miller_angles():
     ca = M.WZ["GaN"]["c"] / M.WZ["GaN"]["a"]
     assert S.miller_angle(1, 0, 1, ca) == pytest.approx(62.0, abs=0.2)

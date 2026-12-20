@@ -127,6 +127,7 @@ def build(design, refine=None, hq=0.2):
     pscale = float(pol.get("scale", 1.0))
     use_sp = bool(pol.get("spontaneous", True))
     use_pz = bool(pol.get("piezo", True))
+    shear_factor = 1.0 if pol.get("shear") == "romanov2006" else 2.0
     band_strain = bool(pol.get("band_strain", True))
     hole_kp = bool((design.get("quantum") or {}).get("hole_kp", False))
     iv_strain = bool(pol.get("iv_strain", True))
@@ -155,10 +156,10 @@ def build(design, refine=None, hq=0.2):
                    round(f, 4) if graded else 0, _relax(lay))
             if key not in cache:
                 cache[key] = _strained(layer_material(lay, f, T, offsets, pol_set, zbo), smat, theta, _relax(lay),
-                                       pscale, use_sp, use_pz, band_strain, iv_strain, hole_kp, T)
+                                       pscale, use_sp, use_pz, band_strain, iv_strain, hole_kp, T, shear_factor)
             cells.append((xc, h, li, cache[key]))
             xpos += h
-        mid = _strained(layer_material(lay, 0.5, T, offsets, pol_set, zbo), smat, theta, _relax(lay), pscale, use_sp, use_pz, band_strain, iv_strain, hole_kp, T)
+        mid = _strained(layer_material(lay, 0.5, T, offsets, pol_set, zbo), smat, theta, _relax(lay), pscale, use_sp, use_pz, band_strain, iv_strain, hole_kp, T, shear_factor)
         info.append(dict(label=lay["_label"], name=lay.get("name", ""), material=lay["material"],
                          x=lay.get("x"), y=lay.get("y"), x_end=lay.get("x_end"), y_end=lay.get("y_end"),
                          start=start, end=xpos, thickness=t,
@@ -240,7 +241,8 @@ def _names(mats, which, k):
     return names
 
 
-def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz, band_strain=True, iv_strain=True, hole_kp=False, T=300.0):
+def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz, band_strain=True, iv_strain=True, hole_kp=False, T=300.0,
+              shear_factor=2.0):
     """Copy of `mat` with strained band edges and the normal polarization Pn (C/m^2)."""
     m = {k: (list(v) if isinstance(v, list) else v) for k, v in mat.items()}
     m["valleys"] = [dict(v) for v in mat["valleys"]]
@@ -286,7 +288,7 @@ def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz, band_strain=Tru
             e = S.wz_strain(mat, smat["a"] + R * (mat["a"] - smat["a"]), smat["c"] + R * (mat["c"] - smat["c"]), theta)
         else:
             e = np.zeros((3, 3))
-        psp, ppz = S.wz_polarization(mat, e, theta)
+        psp, ppz = S.wz_polarization(mat, e, theta, shear_factor)
         if band_strain:
             sh = S.wz_band_shifts(mat, e)
             for v in m["valleys"]:
