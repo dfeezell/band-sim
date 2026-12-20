@@ -19,8 +19,10 @@ from band_sim import api, strain
 
 EPS0 = 8.8541878e-12
 # (label, theta deg, In fraction x, measured F_pol kV/cm, uncertainty or None)
+# Shen et al., APL 95, 033503 (2009) (ref 25 of Freytag): nominal In 0.15, 4 nm; atom probe 13 %, 3.5 nm (used here).
+# Grown toward N-polarity (theta = 118 deg in our convention), field c-plane-like (opposite to the built-in field).
 CASES = [("(10-11) ref 23", 62, 0.15, -100, 100), ("(11-22) ref 24", 58, 0.12, 575, 150),
-         ("(10-1-1) ref 25", 118, 0.15, -840, 150), ("(11-22) ref 26", 58, 0.38, 680, 200),
+         ("(10-1-1) Shen 2009", 118, 0.13, -840, 150), ("(11-22) ref 26", 58, 0.38, 680, 200),
          ("(11-2-2) ref 26", 122, 0.49, -260, 200), ("(20-21) Freytag", 75, 0.13, 330, None),
          ("(20-2-1) Freytag", 105, 0.18, -458, 70)]
 _ORIG = strain.wz_polarization
