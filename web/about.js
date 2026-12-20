@@ -212,7 +212,7 @@ near θ ≈ 38–39° with the Romanov constants. Romanov et al. (2006) report �
 tensor shear strain ε<sub>13</sub> instead of the engineering strain 2ε<sub>13</sub> (their own appendix uses the factor 2 for the elastic constants);
 with that factor removed this code reproduces their ≈45°. The same inconsistency was pointed out by Piprek and co-workers (NUSOD 2015), and Karpov (SiLENSe) agreed
 that the factor 2 belongs there. The toolbar selector next to the polarization set switches between <b>Shear 2e<sub>15</sub> (textbook)</b>, the default, and
-<b>Shear e<sub>15</sub> (Romanov 2006)</b>, which reproduces papers that used Romanov's Eq. 14 as printed (for example Fig. 2 of Feezell et al., JDT 9, 190 (2013)).
+<b>Shear e<sub>15</sub> (Romanov 2006 error: omits factor 2)</b>, which is physically wrong and is offered only to reproduce papers that used Romanov's Eq. 14 as printed (for example Fig. 2 of Feezell et al., JDT 9, 190 (2013)).
 The option changes only tilted (semipolar) layers.</p>
 
 <h2>Materials and sources</h2>

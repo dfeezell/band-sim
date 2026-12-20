@@ -687,4 +687,14 @@ def test_shear_convention(app):
     app.mark(); app.pg.select_option("#g-shear", "textbook"); app.wait_solved()
     f2 = app.pg.evaluate(fy)
     assert max(abs(a - b) for a, b in zip(f0, f2)) < 1e-6 * max(abs(v) for v in f0)
+    # the plots stay put when a setting changes the warnings or the data range
+    pos = """() => ['plot-bands', 'plot-field', 'plot-carriers', 'plot-rho'].map(id => { const r = document.querySelector('#' + id + ' .nsewdrag').getBoundingClientRect(); return [r.top, r.left, r.width, r.height].map(Math.round); })"""
+    p0 = app.pg.evaluate(pos)
+    for sel, v in (("#g-polset", "karpov2007"), ("#g-shear", "romanov2006"), ("#g-polset", "prodhomme2013")):
+        app.mark(); app.pg.select_option(sel, v); app.wait_solved()
+        assert app.pg.evaluate(pos) == p0, f"plots moved after {sel} = {v}"
+    app.mark(); app.pg.select_option("#g-polset", "karpov2007"); app.wait_solved()     # this set warns on tilted planes
+    assert app.pg.is_visible("#warnings") and not app.pg.evaluate("document.getElementById('warnings').classList.contains('none')")
+    app.pg.click("#warnings"); app.pg.wait_for_timeout(100)
+    assert app.pg.evaluate("document.getElementById('warnings').classList.contains('open')")
     assert not probs, probs

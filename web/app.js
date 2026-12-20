@@ -217,6 +217,12 @@ function initToolbar() {
   g("#g-offsets", (el) => (S.design.polarization.offsets = el.value));
   g("#g-zboffsets", (el) => (S.design.polarization.zb_offsets = el.value));
   g("#g-polset", (el) => (S.design.polarization.set = el.value));
+  $("#warnings").addEventListener("click", () => {
+    const box = $("#warnings");
+    if (box.classList.contains("none")) return;
+    box.classList.toggle("open");
+    if (S.res) renderWarnings();
+  });
   g("#g-shear", (el) => (S.design.polarization.shear = el.value));
   g("#g-top", (el) => (S.design.top_contact.type = el.value));
   g("#g-barrier", (el) => (S.design.top_contact.barrier = +el.value || 0));
@@ -650,7 +656,17 @@ function renderKpis() {
     items.push(k("Electrons, classical model", fmt(q.ns_classical), "cm⁻²"));
   }
   $("#kpis").innerHTML = items.join("");
-  $("#warnings").innerHTML = (S.res.warnings || []).map((w) => `<div>${esc(w)}</div>`).join("");
+  renderWarnings();
+}
+/** One fixed-height line (click to expand) so the plots below don't move when a warning comes or goes. */
+function renderWarnings() {
+  const ws = S.res.warnings || [];
+  const box = $("#warnings");
+  box.classList.toggle("none", !ws.length);
+  box.title = ws.length ? (box.classList.contains("open") ? "Click to collapse" : "Click to show " + (ws.length > 1 ? `all ${ws.length} warnings` : "the whole warning")) : "";
+  if (!ws.length) box.classList.remove("open");
+  const more = ws.length > 1 && !box.classList.contains("open") ? `<b>${ws.length} warnings</b> · ` : "";
+  box.innerHTML = ws.length ? ws.map((w, i) => `<div>${i ? "" : more}${esc(w)}</div>`).join("") : "<div>No warnings</div>";
 }
 
 const AX = { zeroline: false, showline: true, mirror: true, linecolor: "#868e96", linewidth: 1, ticks: "outside", showgrid: true, gridcolor: "#f1f3f5", automargin: true, title: { standoff: 6 } };
@@ -659,7 +675,9 @@ function baseLayout(ytitle, um) {
     margin: { l: 74, r: 18, t: 12, b: 46 }, hovermode: "x unified", showlegend: true,
     legend: { orientation: "v", x: 1, xanchor: "right", y: 1, yanchor: "top", bgcolor: "rgba(255,255,255,0.85)", bordercolor: "#dee2e6", borderwidth: 1, font: { size: 11 } },
     font: { family: "Inter, sans-serif", size: 12 }, plot_bgcolor: "#fff", paper_bgcolor: "#fff",
-    xaxis: { ...AX, title: { text: um ? "Depth (µm)" : "Depth (nm)", standoff: 6 } }, yaxis: { ...AX, title: { text: ytitle, standoff: 6 } },
+    // automargin only sideways for y (and only downward for x): a tick label at the top edge must not push the plot
+    // area down when the data range changes, or the plots jump when a setting is changed
+    xaxis: { ...AX, automargin: "bottom", title: { text: um ? "Depth (µm)" : "Depth (nm)", standoff: 6 } }, yaxis: { ...AX, automargin: "left+right", title: { text: ytitle, standoff: 6 } },
     shapes: [], annotations: [],
   };
 }
@@ -865,8 +883,10 @@ function plotBands() {
 function alignDepthPlots() {
   const els = SYNC_IDS.map((id) => document.getElementById(id)).filter((e) => e && e.data && e.offsetParent && e._fullLayout);
   const sz = (e, k, d) => (e._fullLayout._size ? e._fullLayout._size[k] : d);
-  const L = Math.max(74, ...els.map((e) => sz(e, "l", 74)));
-  const R = Math.max(18, ...els.map((e) => sz(e, "r", 18)));
+  // rounded up to 16 px steps, so a tick label a few pixels wider or narrower after a re-solve doesn't nudge the plots
+  const up = (v) => Math.ceil(v / 16) * 16;
+  const L = up(Math.max(74, ...els.map((e) => sz(e, "l", 74))));
+  const R = Math.max(18, up(Math.max(...els.map((e) => sz(e, "r", 18)))));
   S.alignM = { L, R };
   els.forEach((e) => {
     if (Math.abs(sz(e, "l", 0) - L) > 1 || Math.abs(sz(e, "r", 0) - R) > 1) Plotly.relayout(e, { "margin.l": L, "margin.r": R });

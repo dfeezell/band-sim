@@ -109,8 +109,13 @@ input[type=range] { accent-color: var(--accent); }
 .plot { flex: 1; min-height: 520px; }
 .plot.short { flex: none; height: 420px; min-height: 0; }
 .note { color: var(--muted); font-size: 12px; padding: 0 14px 12px; margin: 0; }
-.warnings { padding: 6px 12px 0; }
-.warnings div { background: #fff4e0; color: #8a4b00; border-radius: 6px; padding: 5px 10px; margin-bottom: 4px; font-size: 12.5px; }
+.warnings { margin: 6px 12px 0; height: 26px; overflow: hidden; cursor: pointer; }
+.warnings.open { height: auto; }
+.warnings.none { cursor: default; }
+.warnings div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.warnings.open div { white-space: normal; }
+.warnings.none div { background: none; color: #adb5bd; }
+.warnings div { background: #fff4e0; color: #8a4b00; border-radius: 6px; padding: 5px 10px; margin-bottom: 4px; font-size: 12.5px; line-height: 16px; box-sizing: border-box; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; padding: 8px 12px 0; }
 .kpi { border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; }
 .kpi .k { color: var(--muted); font-size: 11px; }
