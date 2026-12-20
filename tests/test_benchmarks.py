@@ -40,3 +40,19 @@ def test_heikman_polarization_set_order():
     # interface charge (and 2DEG) ordering of the sets at Al0.32: Ambacher 2021 < Karpov < Romanov < Dreyer (auto)
     v = [_hemt(20, ps=p) for p in ("ambacher2021", "karpov2007", "romanov", "auto")]
     assert v == sorted(v)
+
+
+def test_cao_jena_aln_gan_matches_their_solver():
+    # Cao & Jena, APL 90, 182112 (2007), Fig. 2(a): their own Schrodinger-Poisson without AlN gap shrinkage
+    # (surface barrier 3.0 eV) gives 2.25 / 3.35 / 4.4 / 4.9 e13 at 2 / 3 / 5 / 7 nm. GAMMA-Band (Romanov, 77 K)
+    # agreed within 5 % in December 2026; the measured thin-barrier values are lower in both models (surface physics).
+    spec = importlib.util.spec_from_file_location("cj", os.path.join(HERE, "..", "benchmarks", "cao_jena2007_aln_gan.py"))
+    cj = importlib.util.module_from_spec(spec); spec.loader.exec_module(cj)
+    cwd = os.getcwd(); os.chdir(os.path.join(HERE, ".."))
+    try:
+        for t, ref in ((2.0, 2.25), (3.0, 3.35), (5.0, 4.40), (7.0, 4.90)):
+            r = api.equilibrium(cj.design(t, 77.0, "romanov", 3.0))
+            assert r["summary"]["converged"]
+            assert abs(r["summary"]["ns_total"] / 1e13 / ref - 1) < 0.05, (t, r["summary"]["ns_total"])
+    finally:
+        os.chdir(cwd)
