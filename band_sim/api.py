@@ -15,7 +15,7 @@ from .materials import VACUUM_VM
 from .poisson import solve
 from . import quantum as QM
 
-VERSION = "0.3.16"
+VERSION = "0.3.17"
 
 
 def _clean(v):
@@ -577,33 +577,86 @@ def sweep_point(design, warm=True):
 
 
 # --------------------------------------------------------------------------- bias (drift-diffusion, step 3a)
-def bias(design, voltages, max_step=0.05):
-    """Drift-diffusion I-V: applied voltage on the top contact (bottom grounded), classical carriers.
+_BIAS = {}
 
-    Returns the current density at each voltage (A/cm^2, positive = conventional current flowing from the top contact
-    into the device, i.e. forward current of a p-on-n diode), its recombination parts, and band profiles (eV) with
-    the quasi-Fermi levels at every voltage."""
+
+def bias_start(design):
+    """Set up a drift-diffusion run: build the device, solve zero bias. Quantum (Schrodinger) corrections are not used
+    under bias yet: carriers are classical (Fermi-Dirac)."""
     from . import transport as TR
     d = dict(design); d["quantum"] = {"enabled": False}
     st = build(d)
     r = solve(st, max_iter=80 if float(st["T"]) < 250.0 else 200)
     if not r["converged"]:
         raise RuntimeError("the zero-bias (equilibrium) solution did not converge")
-    vs = [float(v) for v in voltages]
-    outs, dev = TR.sweep(st, r["phi"], vs, max_step=max_step)
-    qcm = Q * 1e-4                                   # (m^-2 s^-1) -> A/cm^2
-    to_cm3 = 1e-6
-    pts = []
-    for o in outs:
-        pts.append(dict(V=o["V"], J=o["J"] * 1e-4, Ec=o["Ec"], Ev=o["Ev"], Fn=o["Fn"], Fp=o["Fp"],
-                        n=o["n"] * to_cm3, p=o["p"] * to_cm3, R=o["R"] * to_cm3,
-                        J_srh=o["R_srh"] * qcm, J_rad=o["R_rad"] * qcm, J_aug=o["R_aug"] * qcm))
-    return dict(x=st["x"], V=vs, J=[p["J"] for p in pts], points=pts,
-                params=[dict(label=L["label"], **{k: v for k, v in tp.items() if k != "tau"})
+    dev = TR.Device(st)
+    z, ok, _ = dev.newton(dev.initial(r["phi"]), 0.0)
+    _BIAS.clear(); _BIAS.update(dev=dev, z=z, V=0.0)
+    Eg = float(np.max(st["Ec"].min(axis=0) - st["Ev"].max(axis=0)))
+    egs = [float(L["mid"]["Eg"]) for L in st["layers"]]
+    return dict(x=st["x"], layers=[dict(label=L["label"], start=L["start"], end=L["end"]) for L in st["layers"]],
+                params=[dict(label=L["label"], material=L["material"], **{k: v for k, v in tp.items() if k != "tau"})
                         for L, tp in zip(st["layers"], dev.cp["params"])],
-                layers=[dict(label=L["label"], start=L["start"], end=L["end"]) for L in st["layers"]])
+                Eg_min=min(egs), Eg_max=Eg)
+
+
+def bias_point(V, max_step=0.05):
+    """Ramp the stored run from its present voltage to V (steps <= max_step, halved on failure) and report it."""
+    from . import transport as TR
+    dev, z, V0 = _BIAS["dev"], _BIAS["z"], _BIAS["V"]
+    V = float(V)
+    step = max_step
+    while abs(V - V0) > 1e-12:
+        Vn = V0 + float(np.clip(V - V0, -step, step))
+        zn, ok, _ = dev.newton(z.copy(), Vn)
+        if ok:
+            z, V0 = zn, Vn
+            step = min(max_step, step * 1.5)
+        else:
+            step *= 0.5
+            if step < 1e-4:
+                _BIAS.update(z=z, V=V0)
+                raise RuntimeError(f"drift-diffusion did not converge near {Vn:.3f} V")
+    _BIAS.update(z=z, V=V0)
+    o = dev.outputs(z, V0)
+    qcm = Q * 1e-4
+    to_cm3 = 1e-6
+    return dict(V=V0, J=o["J"] * 1e-4, Ec=o["Ec"], Ev=o["Ev"], Fn=o["Fn"], Fp=o["Fp"],
+                n=o["n"] * to_cm3, p=o["p"] * to_cm3, R=o["R"] * to_cm3,
+                J_srh=o["R_srh"] * qcm, J_rad=o["R_rad"] * qcm, J_aug=o["R_aug"] * qcm)
+
+
+def bias(design, voltages, max_step=0.05):
+    """Drift-diffusion I-V: applied voltage on the top contact (bottom grounded), classical carriers.
+
+    Returns the current density at each voltage (A/cm^2, positive = conventional current flowing from the top contact
+    into the device, i.e. forward current of a p-on-n diode), its recombination parts (A/cm^2, q times the integrated
+    rate), and band profiles (eV) with the quasi-Fermi levels at every voltage."""
+    info = bias_start(design)
+    pts = [bias_point(v, max_step) for v in voltages]
+    return dict(info, V=[p["V"] for p in pts], J=[p["J"] for p in pts], points=pts)
 
 
 @_wrap
 def solve_bias(design, voltages):
     return bias(design, voltages)
+
+
+@_wrap
+def bias_begin(design):
+    return bias_start(design)
+
+
+@_wrap
+def bias_step(V):
+    return bias_point(V)
+
+
+@_wrap
+def transport_defaults(layer):
+    """Default transport parameters of one layer (its own overrides ignored)."""
+    from . import transport as TR
+    from .structure import TRANSPORT_KEYS
+    L = {k: v for k, v in dict(layer).items() if k not in TRANSPORT_KEYS}
+    tp = TR.layer_transport(L)
+    return dict(mu_n=tp["mu_n"], mu_p=tp["mu_p"], tau_n=tp["tau_n"], tau_p=tp["tau_p"], B=tp["B"], C=tp["C"])

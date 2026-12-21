@@ -69,6 +69,7 @@ function fmt(v, d = 3) {
   if (a !== 0 && (a < 1e-3 || a >= 1e5)) return v.toExponential(2).replace("e+", "e");
   return (+v.toFixed(d)).toString();
 }
+function sci2(v) { const a = Math.abs(+v); return a !== 0 && (a < 1e-2 || a >= 1e4) ? Number(v).toExponential(2).replace("e+", "e").replace(/\.?0+e/, "e") : String(+(+v).toPrecision(4)); }
 function sci(v) { if (!v) return "0"; return Number(v).toExponential(1).replace("e+", "e").replace(".0e", "e"); }
 
 /* ------------------------------------------------------------------ python bridge */
@@ -95,7 +96,7 @@ async function boot() {
     S.cat = call("material_catalog").materials;
     S.cat.forEach((m) => (S.mat[m.key] = m));
     S.metals = call("metals").metals;
-    initToolbar(); initStackViews(); initLayerEditor(); initMaterialsTab(); initSweepTab();
+    initToolbar(); initStackViews(); initLayerEditor(); initMaterialsTab(); initSweepTab(); initBiasTab();
     addPlotBar($("#plot-bands"), csvBands); addPlotBar($("#plot-carriers"), csvBands); addPlotBar($("#plot-field"), csvField); addPlotBar($("#plot-pot"), csvField); addPlotBar($("#plot-rho"), csvField); addPlotBar($("#plot-mat"), csvMat);
     $("#about").innerHTML = window.ABOUT_HTML || "";
     let restored = false;
@@ -149,6 +150,7 @@ function setDesign(d, hist = true) {
 /** A new structure was loaded (template, file, New): reset the Sweep and Materials tabs to match it. */
 function resetTabs() {
   if (typeof swReset === "function") swReset();
+  if (typeof biReset === "function") biReset();
   const semi = flatLayers().filter((l) => S.mat[l.material] && S.mat[l.material].crystal !== "amorph");
   const L = semi.find((l) => S.mat[l.material].ncomp >= 1) || semi[0]          // an alloy layer if there is one
     || { material: S.design.substrate.material, x: S.design.substrate.x, y: S.design.substrate.y };
@@ -475,6 +477,19 @@ function renderProps() {
     }
     h += `<div class="sec-h">Interface charge</div><label title="Fixed sheet charge on the top face of this layer, e.g. oxide fixed charge Qf or surface donors (positive = positive charge)">Sheet charge</label>
       <div class="pair"><input type="text" data-f="sheet_charge" value="${+it.sheet_charge ? sci(it.sheet_charge) : "0"}" style="width:110px"> q·cm⁻² <span class="hint">at the top of this layer</span></div>`;
+    if (S.mat[it.material]?.crystal !== "amorph") {
+      let td = {};
+      try { td = call("transport_defaults", JSON.stringify(it)); } catch (_) { /* */ }
+      const tf = (f, lab, unit, tip) => `<label title="${tip}">${lab}</label><div class="pair"><input type="text" data-f="${f}" value="${it[f] !== undefined && it[f] !== null && it[f] !== "" ? sci2(it[f]) : ""}" placeholder="${td[f] !== undefined ? sci2(td[f]) : ""}" style="width:96px"> ${unit}</div>`;
+      h += `<details class="full tr-sec"${["mu_n", "mu_p", "tau_n", "tau_p", "B", "C"].some((f) => it[f] !== undefined && it[f] !== null && it[f] !== "") ? " open" : ""}><summary class="sec-h">Transport (Bias tab)</summary><div class="form">`
+        + tf("mu_n", "Electron mobility", "cm²/Vs", "Low-field electron mobility; blank = material default")
+        + tf("mu_p", "Hole mobility", "cm²/Vs", "Low-field hole mobility; blank = material default")
+        + tf("tau_n", "SRH lifetime τ<sub>n</sub>", "s", "Shockley-Read-Hall electron lifetime; blank = default")
+        + tf("tau_p", "SRH lifetime τ<sub>p</sub>", "s", "Shockley-Read-Hall hole lifetime; blank = default")
+        + tf("B", "Radiative B", "cm³/s", "Radiative recombination coefficient; blank = default")
+        + tf("C", "Auger C", "cm⁶/s", "Auger coefficient (electrons and holes); blank = default")
+        + `</div></details>`;
+    }
     if (S.mat[it.material]?.crystal !== "amorph") h += `<div class="sec-h">Strain</div><label></label><label title="Unchecked: coherently strained to the substrate's in-plane lattice"><input type="checkbox" data-f="relaxed" ${it.relaxed ? "checked" : ""}> Fully relaxed (no strain, no piezoelectric charge)</label>`
       + (it.relaxed ? "" : `<label title="Partial relaxation toward the layer's own lattice constant: 0% = pseudomorphic on the substrate, 100% = fully relaxed">Relaxation</label><span><input type="number" data-f="relaxation" min="0" max="100" step="5" value="${+it.relaxation || 0}" style="width:70px"> %</span>`);
     if (def) h += `<div class="full hint">Unstrained at ${fmt(+S.design.temperature, 0)} K: E<sub>g</sub> = ${fmt(def.Eg)} eV, a = ${fmt(def.a, 4)} Å${def.c ? ", c = " + fmt(def.c, 4) + " Å" : ""}, ε<sub>r</sub> = ${fmt(def.eps, 2)}</div>`;
@@ -505,6 +520,11 @@ function editField(it, el) {
   else if (f === "doping") { const v = Number(String(el.value).replace(/\s/g, "")); if (isFinite(v) && v >= 0) it.doping = v; else { toast("Doping must be a number such as 1e18", true); el.value = sci(it.doping); return; } }
   else if (f === "sheet_charge") { const v = Number(String(el.value).replace(/\s/g, "")); if (isFinite(v)) it.sheet_charge = v; else { toast("Sheet charge must be a number such as 1e12 or -5e11", true); el.value = sci(it.sheet_charge || 0); return; } }
   else if (f === "Ea") it.Ea = el.value === "" ? null : Math.max(0, +el.value);
+  else if (["mu_n", "mu_p", "tau_n", "tau_p", "B", "C"].includes(f)) {
+    const t = String(el.value).replace(/\s/g, "");
+    if (t === "") delete it[f];
+    else { const v = Number(t); if (isFinite(v) && v >= 0) it[f] = v; else { toast("Enter a number such as 1e-9, or leave blank for the default", true); el.value = it[f] ?? ""; return; } }
+  }
   else if (f === "relaxed") { it.relaxed = el.checked; rerender = true; }
   else if (f === "relaxation") it.relaxation = Math.min(100, Math.max(0, +el.value || 0));
   renderStack();

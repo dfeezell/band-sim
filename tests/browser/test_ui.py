@@ -698,3 +698,40 @@ def test_shear_convention(app):
     app.pg.click("#warnings"); app.pg.wait_for_timeout(100)
     assert app.pg.evaluate("document.getElementById('warnings').classList.contains('open')")
     assert not probs, probs
+
+
+def test_bias_tab(app):
+    """Bias tab: run an I-V sweep on the GaAs diode, pick a point, export, edit a transport parameter, and reset."""
+    app.load("gaas_pn_junction.band.json")
+    app.tab("bias")
+    app.pg.fill("#bi-from", "0"); app.pg.fill("#bi-to", "1.0"); app.pg.fill("#bi-step", "0.1")
+    app.pg.click("#bi-run")
+    app.pg.wait_for_function("!BI.running && BI.pts.length > 0", timeout=180000)
+    app.pg.wait_for_timeout(300)
+    J = app.pg.evaluate("BI.pts.map(p => p.J)")
+    assert len(J) == 11 and J[0] == 0 and all(b > a for a, b in zip(J[1:], J[2:])) and J[-1] > 1e-3
+    probs = app.check("bias tab")
+    # choose the 0.5 V point
+    app.pg.evaluate("BI.sel = 5; biPlot()")
+    app.pg.wait_for_timeout(200)
+    ann = app.pg.evaluate("document.getElementById('plot-bias-bands').layout.annotations.map(a => a.text).join(' ')")
+    assert "V = 0.5 V" in ann, ann
+    name, text = app.download(lambda: app.pg.click("#plot-iv ~ * [data-pb=csv], .card:has(#plot-iv) [data-pb=csv]"))
+    assert name.endswith("_iv.csv") and len(text.strip().splitlines()) == 12
+    # transport override in the layer editor changes the current
+    app.select_layer("1")
+    app.pg.evaluate("document.querySelector('#props details.tr-sec').open = true")
+    app.pg.fill("#props [data-f=mu_p]", "100"); app.pg.press("#props [data-f=mu_p]", "Tab")
+    app.pg.wait_for_timeout(200)
+    assert app.pg.evaluate("S.design.stack[1].mu_p") == 100
+    app.tab("bias")
+    app.pg.click("#bi-run")
+    app.pg.wait_for_function("!BI.running && BI.pts.length === 11", timeout=180000)
+    J2 = app.pg.evaluate("BI.pts.map(p => p.J)")
+    assert J2[-1] < J[-1], "lower hole mobility should lower the diode current"
+    # a MOS structure is refused with a message, not an error
+    app.load("si_mos_inversion.band.json")
+    assert app.pg.evaluate("BI.pts.length") == 0
+    app.tab("bias"); app.pg.click("#bi-run"); app.pg.wait_for_timeout(300)
+    assert "gate" in app.pg.text_content("#toast")
+    assert not probs and not app.errors, probs + app.errors

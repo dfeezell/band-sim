@@ -5,9 +5,10 @@ window.ABOUT_HTML = String.raw`
 quantum wells, HEMTs and tunnel junctions, in Si, GaAs- and InP-based III-V alloys and the III-nitrides. For
 III-nitrides it handles polar, semipolar and nonpolar growth orientations with adjustable polarization.
 Everything runs in your browser: the physics engine is Python (numpy) running in Pyodide.</p>
-<p><b>This is version ${"0.3"}, steps 1 and 2 of the plan:</b> the self-consistent Poisson solution at thermal equilibrium
-(no applied bias), with optional Schrödinger–Poisson quantization of wells, 2DEGs and inversion layers. Coming next:
-drift-diffusion under bias with recombination, thermionic emission and tunneling.</p>
+<p><b>This is version ${"0.3"}:</b> the self-consistent Poisson solution at thermal equilibrium, with optional
+Schrödinger–Poisson quantization of wells, 2DEGs and inversion layers, and (new, first part of step 3) a drift-diffusion
+solver for applied bias in the <i>Bias (I–V)</i> tab. Coming next: thermionic emission over heterobarriers, quantum states
+under bias, and tunneling.</p>
 
 <h2>How to use it</h2>
 <ul>
@@ -165,6 +166,32 @@ structure is in equilibrium, minority carriers follow the gate: this is the <i>l
 C<sub>ox</sub> in inversion. The high-frequency curve, where the inversion charge cannot follow, needs the bias solver (step 3).
 Use enough points: the capacitance is a derivative, so a coarse grid smooths sharp features.</p>
 <p>Click a point on the sweep plot to put that value into the design and see its band diagram.</p>
+<h3>Bias and current: drift-diffusion (Bias tab)</h3>
+<p>The <b>Bias (I–V)</b> tab applies a voltage V to the top contact (the bottom contact is ground) and solves, at each voltage,
+Poisson's equation together with the electron and hole continuity equations. Each carrier has its own quasi-Fermi level
+(E<sub>Fn</sub>, E<sub>Fp</sub>); the densities follow from them with the same Fermi–Dirac statistics and dopant ionization as in equilibrium
+(donors against E<sub>Fn</sub>, acceptors against E<sub>Fp</sub>), so at V = 0 the equilibrium solution is reproduced exactly.</p>
+<ul>
+<li><b>Currents:</b> J<sub>n</sub> = μ<sub>n</sub> n ∇E<sub>Fn</sub>, J<sub>p</sub> = μ<sub>p</sub> p ∇E<sub>Fp</sub>, discretized with the
+Scharfetter–Gummel scheme generalized to Fermi statistics and position-dependent band edges (effective potentials), which stays
+exact for exponential carrier profiles and keeps the current constant across a cell.</li>
+<li><b>Recombination:</b> R = (np − n<sub>i</sub>²)-type rate written as np(1 − e<sup>−(E<sub>Fn</sub>−E<sub>Fp</sub>)/kT</sup>) ×
+[1/(τ<sub>p</sub>(n+n<sub>i</sub>) + τ<sub>n</sub>(p+n<sub>i</sub>)) + B + C(n+p)]: SRH through a midgap level, radiative and Auger.
+The I–V plot can show each part as q∫R dx.</li>
+<li><b>Contacts:</b> ohmic and Schottky contacts fix the electrostatic potential (equilibrium value + V) and both quasi-Fermi
+levels (−V at the top, 0 at the bottom); this is infinite surface recombination velocity. Free surfaces, gates and insulators are not
+supported under bias yet.</li>
+<li><b>Solution:</b> one Newton iteration on all three unknowns per cell (analytic Jacobian, block-tridiagonal solve), with the
+voltage stepped by at most 50 mV from the previous converged point.</li>
+<li><b>Parameters:</b> mobilities, lifetimes and B, C come from the layer material (typical room-temperature values; mobilities of
+alloys combined harmonically, the rest log-linearly in composition) and can be changed per layer in the layer editor under
+<i>Transport</i>. Mobilities are constant (no doping or field dependence yet).</li>
+<li><b>Check:</b> a GaAs pn diode reproduces the Shockley diffusion current plus the Sah–Noyce–Shockley depletion recombination
+current within 0.4–6 % from 0.2 to 1.0 V (ideality factor 2 → 1).</li>
+<li><b>Limitations of this first version:</b> at heterointerfaces the current is pure drift-diffusion; thermionic emission over
+band offsets is not yet included, so carriers cross barriers such as an AlGaN electron-blocking layer less easily than they
+should, and nitride LEDs turn on at too high a voltage. Quantum states (Schrödinger) are not recomputed under bias; no tunneling.</li>
+</ul>
 <h3>Fixed sheet charges</h3>
 <p>Each layer can carry a fixed sheet charge on its top face (in q·cm⁻²), for oxide fixed charge Q<sub>f</sub>, interface donors on
 AlGaN, or a delta-doped plane. It adds to any polarization charge on that interface.</p>
@@ -246,7 +273,7 @@ versus composition.</p>
 
 <h2>Known limitations (version 0.3)</h2>
 <ul>
-<li>Equilibrium only: no applied bias or current yet.</li>
+<li>Bias: drift-diffusion only (no thermionic emission at heterobarriers, no tunneling, constant mobilities, no quantum states under bias, no MOS gates).</li>
 <li>Carriers are classical unless the Quantum switch is on; with it, quantization uses the single-band effective-mass model
 (no k·p valence-band mixing, no nonparabolicity, no excitons).</li>
 <li>Nitrides: one valence band with an effective DOS mass; its edge is the top of the three strained valence bands (heavy, light or crystal-field hole, whichever is highest).</li>
