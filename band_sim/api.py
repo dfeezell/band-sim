@@ -574,3 +574,36 @@ def sweep_point(design, warm=True):
     return dict(summary=r["summary"], surface_sigma=r["surface_sigma"],
                 layers=[dict(label=L["label"], ns=L["ns"], ps=L["ps"]) for L in r["layers"]],
                 warnings=r["warnings"])
+
+
+# --------------------------------------------------------------------------- bias (drift-diffusion, step 3a)
+def bias(design, voltages, max_step=0.05):
+    """Drift-diffusion I-V: applied voltage on the top contact (bottom grounded), classical carriers.
+
+    Returns the current density at each voltage (A/cm^2, positive = conventional current flowing from the top contact
+    into the device, i.e. forward current of a p-on-n diode), its recombination parts, and band profiles (eV) with
+    the quasi-Fermi levels at every voltage."""
+    from . import transport as TR
+    d = dict(design); d["quantum"] = {"enabled": False}
+    st = build(d)
+    r = solve(st, max_iter=80 if float(st["T"]) < 250.0 else 200)
+    if not r["converged"]:
+        raise RuntimeError("the zero-bias (equilibrium) solution did not converge")
+    vs = [float(v) for v in voltages]
+    outs, dev = TR.sweep(st, r["phi"], vs, max_step=max_step)
+    qcm = Q * 1e-4                                   # (m^-2 s^-1) -> A/cm^2
+    to_cm3 = 1e-6
+    pts = []
+    for o in outs:
+        pts.append(dict(V=o["V"], J=o["J"] * 1e-4, Ec=o["Ec"], Ev=o["Ev"], Fn=o["Fn"], Fp=o["Fp"],
+                        n=o["n"] * to_cm3, p=o["p"] * to_cm3, R=o["R"] * to_cm3,
+                        J_srh=o["R_srh"] * qcm, J_rad=o["R_rad"] * qcm, J_aug=o["R_aug"] * qcm))
+    return dict(x=st["x"], V=vs, J=[p["J"] for p in pts], points=pts,
+                params=[dict(label=L["label"], **{k: v for k, v in tp.items() if k != "tau"})
+                        for L, tp in zip(st["layers"], dev.cp["params"])],
+                layers=[dict(label=L["label"], start=L["start"], end=L["end"]) for L in st["layers"]])
+
+
+@_wrap
+def solve_bias(design, voltages):
+    return bias(design, voltages)

@@ -49,6 +49,10 @@ def flatten(items, prefix=""):
     return out
 
 
+# optional per-layer transport overrides (drift-diffusion), carried into the built layer list
+TRANSPORT_KEYS = ("mu_n", "mu_p", "tau_n", "tau_p", "B", "C")
+
+
 def _cell_sizes(t, fine, coarse, ratio=1.2):
     """Cell sizes for a layer of thickness t: `fine` at both faces, growing by `ratio` up to `coarse`."""
     if t <= 0:
@@ -164,7 +168,8 @@ def build(design, refine=None, hq=0.2):
                          x=lay.get("x"), y=lay.get("y"), x_end=lay.get("x_end"), y_end=lay.get("y_end"),
                          start=start, end=xpos, thickness=t,
                          doping_type=lay.get("doping_type", "none"), doping=float(lay.get("doping") or 0),
-                         sheet=float(lay.get("sheet_charge") or 0.0), mid=mid))
+                         sheet=float(lay.get("sheet_charge") or 0.0), mid=mid,
+                         **{k: lay[k] for k in TRANSPORT_KEYS if lay.get(k) not in (None, "")}))
 
     n = len(cells)
     xs = np.array([c[0] for c in cells])
