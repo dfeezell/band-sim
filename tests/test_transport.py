@@ -38,9 +38,11 @@ def test_analytic_jacobian_matches_finite_differences(ex):
     z[:, 0] += 0.01 * rng.standard_normal(len(phi))
     z[:, 1] += 0.05 * rng.standard_normal(len(phi))
     z[:, 2] -= 0.05 * rng.standard_normal(len(phi))
-    for X, Y in zip(dev.jacobian(z, 0.4), dev.jacobian_fd(z, 0.4)):
-        scale = np.maximum(np.abs(Y).max(axis=2, keepdims=True), 1e-300)
-        assert np.max(np.abs(X - Y) / scale) < 1e-4
+    Xs, Ys = dev.jacobian(z, 0.4), dev.jacobian_fd(z, 0.4)
+    # scale by the largest entry of each residual row over all three blocks (round-off of the difference quotient)
+    scale = np.maximum(np.max([np.abs(Y).max(axis=2) for Y in Ys], axis=0), 1e-300)[:, :, None]
+    for X, Y in zip(Xs, Ys):
+        assert np.max(np.abs(X - Y) / scale) < 1e-6
 
 
 def test_block_cyclic_reduction_matches_thomas():

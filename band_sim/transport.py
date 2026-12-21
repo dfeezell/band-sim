@@ -15,8 +15,14 @@ Face currents use the Scharfetter-Gummel scheme written with the effective poten
 psi_n = Fn - kT ln(n/N0) and psi_p = Fp + kT ln(p/N0), which hold band offsets, valleys and degeneracy:
   Jn,i+1/2 = q mu kT/d B(dpsi_n/kT) n_i (exp((Fn,i+1 - Fn,i)/kT) - 1)
   Jp,i+1/2 = q mu kT/d B(-dpsi_p/kT) p_i (1 - exp(-(Fp,i+1 - Fp,i)/kT))
-with B(t) = t/(exp(t) - 1). Abrupt heterojunctions are treated as a steep drift-diffusion step (no separate
-thermionic-emission condition yet).
+with B(t) = t/(exp(t) - 1).
+
+Thermionic emission (design bias.thermionic, default off for now): at a face between two layers whose band edges differ, the
+face current is the net thermionic flux over the higher edge (the "barrier" cell h), per valley v:
+  Jn = q sum_v v_v Nc,v [F1/2((phi_h + Fn,b - Ec,v,h)/kT) - F1/2((phi_h + Fn,a - Ec,v,h)/kT)],  v_v = sqrt(kT/2 pi m_v)
+i.e. the electrons on each side that could sit at the barrier edge, moving at the thermal velocity (q v Nc = A* T^2,
+the Richardson constant). It is zero when Fn is continuous, so equilibrium is unchanged; holes likewise over the lower
+valence-band edge. Off, abrupt heterojunctions are a steep drift-diffusion step over one cell spacing.
 
 Contacts: the applied voltage V is on the top contact, the bottom contact is ground. Ohmic: Fn = Fp = -qV and the
 potential that makes the contact cell neutral; Schottky: Fn = Fp = -qV at the metal (infinite surface recombination)
@@ -232,6 +238,10 @@ def _recomb_d(cp, n, p, Fn, Fp, kT):
     return R, r_n, r_p, r_F, -r_F
 
 
+LM_SHIFT = 1e-10         # relative diagonal shift on the scaled continuity rows (see Device.newton)
+J_CONS = 1e-2           # A/m^2 (1e-6 A/cm^2): tolerated difference of the contact currents
+J_CELL = 1e-6           # A/m^2 (1e-10 A/cm^2): tolerated current imbalance per cell for a nearly absent carrier
+
 # --------------------------------------------------------------------------- block tridiagonal solve
 def _block_cr(A, B, C, d):
     """Block cyclic reduction (vectorized over the blocks of each level): same system as _block_thomas."""
@@ -318,6 +328,67 @@ class Device:
         self.mun_f = self.dface / (0.5 * self.h[:-1] / mu["mu_n"][:-1] + 0.5 * self.h[1:] / mu["mu_n"][1:])
         self.mup_f = self.dface / (0.5 * self.h[:-1] / mu["mu_p"][:-1] + 0.5 * self.h[1:] / mu["mu_p"][1:])
         self.V = 0.0
+        # The quasi-Fermi level of the carrier that is the majority at the top contact is stored relative to the top
+        # contact (F + V): near that contact it is then close to zero, where floating point resolves it finely. Stored
+        # as F itself it would sit near -V, and its round-off (~1e-16 V) times the large conductance of a doped
+        # layer would be a current error far above the device current at low bias.
+        top_p = st["Na"][0] > st["Nd"][0]
+        self.shift = np.array([0.0, 0.0 if top_p else 1.0, 1.0 if top_p else 0.0])
+        self._setup_te()
+
+    def _setup_te(self):
+        """Faces where thermionic emission replaces the drift-diffusion flux, and the barrier-side constants."""
+        st = self.st
+        self.te_n = self.te_p = None
+        if not (st["design"].get("bias") or {}).get("thermionic", False):
+            return
+        lay = st["layer"]
+        f = np.nonzero(lay[:-1] != lay[1:])[0]
+        kTJ = self.kT * Q
+        ecm = st["Ec"].min(axis=0); evm = st["Ev"].max(axis=0)
+        de = ecm[f + 1] - ecm[f]; dv = evm[f + 1] - evm[f]
+
+        def pack(sel, hi, N):
+            ff, hh = f[sel], hi[sel]
+            m = (N[:, hh] / 2.0) ** (2.0 / 3.0) * 6.62607015e-34 ** 2 / (2 * np.pi * kTJ)    # valley DOS mass (kg)
+            v = np.sqrt(kTJ / (2 * np.pi * m))
+            return dict(f=ff, h=hh, vN=v * N[:, hh])
+
+        sel = np.abs(de) > 1e-3
+        if sel.any():
+            self.te_n = pack(sel, np.where(de > 0, f + 1, f), st["Nc"]); self.te_n["E"] = st["Ec"][:, self.te_n["h"]]
+        sel = np.abs(dv) > 1e-3
+        if sel.any():
+            self.te_p = pack(sel, np.where(dv < 0, f + 1, f), st["Nv"]); self.te_p["E"] = st["Ev"][:, self.te_p["h"]]
+
+    def _te(self, phi, Fn, Fp, Ns, Ps, deriv=False):
+        """Thermionic face currents (A/m^2) and derivatives: electrons w.r.t. (Fn_a, Fn_b, phi_h), holes (Fp_a, Fp_b, phi_h).
+        F(x1) - F(x0) is evaluated as F(x0) expm1(dx + eta(x1) - eta(x0)), eta = ln F - x, with dx from the stored
+        quasi-Fermi levels, so that a net current far below the one-way fluxes is not lost to round-off."""
+        kT, out = self.kT, {}
+        for key, F, Fs, sgn in (("n", Fn, Ns, 1.0), ("p", Fp, Ps, -1.0)):
+            t = self.te_n if key == "n" else self.te_p
+            if t is None:
+                out[key] = None; continue
+            f, h = t["f"], t["h"]
+            with np.errstate(invalid="ignore", over="ignore", under="ignore", divide="ignore"):
+                x0 = sgn * (phi[h] + F[f] - t["E"]) / kT
+                dx = sgn * (Fs[f + 1] - Fs[f]) / kT
+                x1 = x0 + dx
+                f0, f1 = fd_half(x0), fd_half(x1)
+                eta = np.log(np.maximum(f1, 1e-300)) - x1 - (np.log(np.maximum(f0, 1e-300)) - x0)
+                J = sgn * Q * np.sum(t["vN"] * f0 * np.expm1(np.clip(dx + eta, -700, 700)), axis=0)
+                if deriv:
+                    g0 = Q * np.sum(t["vN"] * fd_half_deriv(x0), axis=0) / kT
+                    g1 = Q * np.sum(t["vN"] * fd_half_deriv(x1), axis=0) / kT
+                    out[key] = (J, -g0, g1, g1 - g0)
+                else:
+                    out[key] = J
+        return out
+
+    def unpack(self, z, V):
+        """(phi, Fn, Fp) from the stored state."""
+        return z[:, 0], z[:, 1] - self.shift[1] * V, z[:, 2] - self.shift[2] * V
 
     def contacts(self, V):
         """(phi, F) at the top and bottom contact faces for top-contact voltage V."""
@@ -330,7 +401,7 @@ class Device:
     def residual(self, z, V, parts=False):
         """Residuals (Poisson, electron, hole) per cell for the state z = [phi, Fn, Fp] (N x 3)."""
         st, kT = self.st, self.kT
-        phi, Fn, Fp = z[:, 0], z[:, 1], z[:, 2]
+        phi, Fn, Fp = self.unpack(z, V)
         n, p, ndp, nam, *_ = _carriers(st, phi + Fn, phi + Fp, deriv=False)
         (phT, FT), (phB, FB) = self.contacts(V)
         rho = Q * (p - n + ndp - nam)
@@ -339,16 +410,24 @@ class Device:
         Rp[:-1] += fl; Rp[1:] -= fl
         Rp[0] -= self.gT * (phi[0] - phT); Rp[-1] -= self.gB * (phi[-1] - phB)
         # face currents (interior)
-        Jn = _jn(kT, self.dface, self.mun_f, n[:-1], n[1:], Fn[:-1], Fn[1:])
-        Jp = _jp(kT, self.dface, self.mup_f, p[:-1], p[1:], Fp[:-1], Fp[1:])
+        # face currents depend on quasi-Fermi levels only through differences: use the stored values (see shift)
+        Ns, Ps = z[:, 1], z[:, 2]
+        FTn, FTp, FBn, FBp = FT + self.shift[1] * V, FT + self.shift[2] * V, FB + self.shift[1] * V, FB + self.shift[2] * V
+        Jn = _jn(kT, self.dface, self.mun_f, n[:-1], n[1:], Ns[:-1], Ns[1:])
+        Jp = _jp(kT, self.dface, self.mup_f, p[:-1], p[1:], Ps[:-1], Ps[1:])
+        te = self._te(phi, Fn, Fp, Ns, Ps)
+        if te["n"] is not None:
+            Jn[self.te_n["f"]] = te["n"]
+        if te["p"] is not None:
+            Jp[self.te_p["f"]] = te["p"]
         # contact faces: a node at the face with the contact's potential and Fermi level, material of the edge cell
         first, last = np.array([0]), np.array([len(phi) - 1])
         cT, cB = self._contact_carriers(V)
         dT, dB = 0.5 * self.h[0], 0.5 * self.h[-1]
-        JnT = _jn(kT, dT, self.cp["mu_n"][0], cT[0], n[:1], np.array([FT]), Fn[:1])[0]
-        JpT = _jp(kT, dT, self.cp["mu_p"][0], cT[1], p[:1], np.array([FT]), Fp[:1])[0]
-        JnB = _jn(kT, dB, self.cp["mu_n"][-1], n[-1:], cB[0], Fn[-1:], np.array([FB]))[0]
-        JpB = _jp(kT, dB, self.cp["mu_p"][-1], p[-1:], cB[1], Fp[-1:], np.array([FB]))[0]
+        JnT = _jn(kT, dT, self.cp["mu_n"][0], cT[0], n[:1], np.array([FTn]), Ns[:1])[0]
+        JpT = _jp(kT, dT, self.cp["mu_p"][0], cT[1], p[:1], np.array([FTp]), Ps[:1])[0]
+        JnB = _jn(kT, dB, self.cp["mu_n"][-1], n[-1:], cB[0], Ns[-1:], np.array([FBn]))[0]
+        JpB = _jp(kT, dB, self.cp["mu_p"][-1], p[-1:], cB[1], Ps[-1:], np.array([FBp]))[0]
         R, srh, rad, aug = _recomb(self.cp, n, p, Fn, Fp, kT)
         Jn_all = np.concatenate(([JnT], Jn, [JnB]))      # faces 0..N
         Jp_all = np.concatenate(([JpT], Jp, [JpB]))
@@ -373,7 +452,7 @@ class Device:
         """Analytic block-tridiagonal Jacobian: A[i] = d res_i / d z_(i-1), B[i] = d res_i / d z_i, C[i] = d res_i / d z_(i+1)."""
         st, kT = self.st, self.kT
         N = z.shape[0]
-        phi, Fn, Fp = z[:, 0], z[:, 1], z[:, 2]
+        phi, Fn, Fp = self.unpack(z, V)
         n, p, ndp, nam, dn, dp, dndp, dnam = _carriers(st, phi + Fn, phi + Fp)
         (phT, FT), (phB, FB) = self.contacts(V)
         A = np.zeros((N, 3, 3)); B = np.zeros((N, 3, 3)); C = np.zeros((N, 3, 3))
@@ -386,27 +465,46 @@ class Device:
         B[0, 0, 0] -= self.gT; B[-1, 0, 0] -= self.gB
         C[:-1, 0, 0] = self.gf; A[1:, 0, 0] = self.gf
         # interior faces
-        J, jn0, jn1, jF0, jF1 = _jn_d(kT, self.dface, self.mun_f, n[:-1], n[1:], Fn[:-1], Fn[1:])
+        Ns, Ps = z[:, 1], z[:, 2]
+        FTn, FTp, FBn, FBp = FT + self.shift[1] * V, FT + self.shift[2] * V, FB + self.shift[1] * V, FB + self.shift[2] * V
+        J, jn0, jn1, jF0, jF1 = _jn_d(kT, self.dface, self.mun_f, n[:-1], n[1:], Ns[:-1], Ns[1:])
         a_phi, a_F = jn0 * dn[:-1], jF0 + jn0 * dn[:-1]          # w.r.t. cell a = i (left)
         b_phi, b_F = jn1 * dn[1:], jF1 + jn1 * dn[1:]            # w.r.t. cell b = i+1 (right)
+        te = self._te(phi, Fn, Fp, Ns, Ps, deriv=True)
+        if te["n"] is not None:
+            f = self.te_n["f"]; a_phi[f] = a_F[f] = b_phi[f] = b_F[f] = 0.0
         # row i (left cell): + J ; row i+1 (right cell): - J
         B[:-1, 1, 0] += a_phi; B[:-1, 1, 1] += a_F; C[:-1, 1, 0] += b_phi; C[:-1, 1, 1] += b_F
         A[1:, 1, 0] -= a_phi; A[1:, 1, 1] -= a_F; B[1:, 1, 0] -= b_phi; B[1:, 1, 1] -= b_F
-        J, jp0, jp1, jF0, jF1 = _jp_d(kT, self.dface, self.mup_f, p[:-1], p[1:], Fp[:-1], Fp[1:])
+        J, jp0, jp1, jF0, jF1 = _jp_d(kT, self.dface, self.mup_f, p[:-1], p[1:], Ps[:-1], Ps[1:])
         a_phi, a_F = jp0 * dp[:-1], jF0 + jp0 * dp[:-1]
         b_phi, b_F = jp1 * dp[1:], jF1 + jp1 * dp[1:]
+        if te["p"] is not None:
+            f = self.te_p["f"]; a_phi[f] = a_F[f] = b_phi[f] = b_F[f] = 0.0
         B[:-1, 2, 0] += a_phi; B[:-1, 2, 2] += a_F; C[:-1, 2, 0] += b_phi; C[:-1, 2, 2] += b_F
         A[1:, 2, 0] -= a_phi; A[1:, 2, 2] -= a_F; B[1:, 2, 0] -= b_phi; B[1:, 2, 2] -= b_F
+        # thermionic faces: J(F_a, F_b, phi_h) enters row a with + and row b with -
+        for k, t in ((1, self.te_n), (2, self.te_p)):
+            if t is None:
+                continue
+            _, dFa, dFb, dph = te["n" if k == 1 else "p"]
+            f, hcell = t["f"], t["h"]
+            a, b = f, f + 1
+            np.add.at(B, (a, k, k), dFa); np.add.at(C, (a, k, k), dFb)
+            np.add.at(A, (b, k, k), -dFa); np.add.at(B, (b, k, k), -dFb)
+            left = hcell == a
+            np.add.at(B, (a[left], k, 0), dph[left]); np.add.at(A, (b[left], k, 0), -dph[left])
+            np.add.at(C, (a[~left], k, 0), dph[~left]); np.add.at(B, (b[~left], k, 0), -dph[~left])
         # contact faces (the contact node is fixed)
         cT, cB = self._contact_carriers(V)
         dT, dB = 0.5 * h[0], 0.5 * h[-1]
-        _, _, j1, _, jF1 = _jn_d(kT, dT, self.cp["mu_n"][0], cT[0], n[:1], np.array([FT]), Fn[:1])
+        _, _, j1, _, jF1 = _jn_d(kT, dT, self.cp["mu_n"][0], cT[0], n[:1], np.array([FTn]), Ns[:1])
         B[0, 1, 0] -= j1[0] * dn[0]; B[0, 1, 1] -= jF1[0] + j1[0] * dn[0]
-        _, _, j1, _, jF1 = _jp_d(kT, dT, self.cp["mu_p"][0], cT[1], p[:1], np.array([FT]), Fp[:1])
+        _, _, j1, _, jF1 = _jp_d(kT, dT, self.cp["mu_p"][0], cT[1], p[:1], np.array([FTp]), Ps[:1])
         B[0, 2, 0] -= j1[0] * dp[0]; B[0, 2, 2] -= jF1[0] + j1[0] * dp[0]
-        _, j0, _, jF0, _ = _jn_d(kT, dB, self.cp["mu_n"][-1], n[-1:], cB[0], Fn[-1:], np.array([FB]))
+        _, j0, _, jF0, _ = _jn_d(kT, dB, self.cp["mu_n"][-1], n[-1:], cB[0], Ns[-1:], np.array([FBn]))
         B[-1, 1, 0] += j0[0] * dn[-1]; B[-1, 1, 1] += jF0[0] + j0[0] * dn[-1]
-        _, j0, _, jF0, _ = _jp_d(kT, dB, self.cp["mu_p"][-1], p[-1:], cB[1], Fp[-1:], np.array([FB]))
+        _, j0, _, jF0, _ = _jp_d(kT, dB, self.cp["mu_p"][-1], p[-1:], cB[1], Ps[-1:], np.array([FBp]))
         B[-1, 2, 0] += j0[0] * dp[-1]; B[-1, 2, 2] += jF0[0] + j0[0] * dp[-1]
         # recombination: electron row -q h R, hole row +q h R
         R, r_n, r_p, r_Fn, r_Fp = _recomb_d(self.cp, n, p, Fn, Fp, kT)
@@ -441,18 +539,39 @@ class Device:
     def newton(self, z, V, tol=1e-9, max_iter=60):
         kT = self.kT
         for it in range(1, max_iter + 1):
-            R = self.residual(z, V)
+            R, parts = self.residual(z, V, parts=True)
             A, B, C = self.jacobian(z, V)
             # row scaling
             s = np.maximum(np.max(np.abs(B), axis=2), 1e-300)
+            # Converged when the Newton update is tiny (below), or when Poisson is satisfied to 1 nV (residual / largest
+            # diagonal derivative), every continuity equation balances to 1e-6 of the largest current plus J_CELL, and
+            # the two contact currents agree to 1e-3 plus J_CONS. The second test is needed at low bias, where a
+            # majority-carrier flux exceeds the net current by many orders of magnitude, the round-off of the
+            # quasi-Fermi levels leaves a residual floor, and Newton keeps moving the quasi-Fermi levels of carriers
+            # that are absent, which changes nothing physical.
+            if it > 1 and np.all(np.abs(R[:, 0]) < 1e-9 * s[:, 0]):
+                Jt = max(abs(terminal_current(parts, self.h)), float(np.max(np.abs(parts["Jn"] + parts["Jp"]))))
+                Jtop = parts["Jn"][0] + parts["Jp"][0]; Jbot = parts["Jn"][-1] + parts["Jp"][-1]
+                if np.all(np.abs(R[:, 1:]) < 1e-6 * Jt + J_CELL) and abs(Jtop - Jbot) < 1e-3 * Jt + J_CONS:
+                    return z, True, it
             A = A / s[:, :, None]; B = B / s[:, :, None]; C = C / s[:, :, None]
+            # Levenberg-Marquardt term on the continuity rows: the quasi-Fermi level of a carrier that is absent
+            # from a region is almost undetermined (the Jacobian is then singular to round-off); a small diagonal
+            # shift keeps those steps bounded without changing the converged solution (the residual is unchanged)
+            B[:, 1, 1] += np.sign(B[:, 1, 1]) * LM_SHIFT * np.abs(B[:, 1, 1]).max()
+            B[:, 2, 2] += np.sign(B[:, 2, 2]) * LM_SHIFT * np.abs(B[:, 2, 2]).max()
             dz = _block_cr(A, B, C, -R / s)
             if not np.all(np.isfinite(dz)):
                 return z, False, it
             big = np.max(np.abs(dz))
             lim = 5 * kT
             if big > lim:
-                dz = dz * (lim / big)
+                # Poisson part scaled as a whole (keeps the electrostatics consistent); quasi-Fermi levels clipped per
+                # cell, so that a wild step in a cell with no carriers of that type does not stall all the others
+                bp = np.max(np.abs(dz[:, 0]))
+                if bp > lim:
+                    dz[:, 0] *= lim / bp
+                dz[:, 1:] = np.clip(dz[:, 1:], -lim, lim)
             z = z + dz
             if big < tol:
                 return z, True, it
@@ -470,7 +589,7 @@ class Device:
         h = self.h
         Jt = terminal_current(d, h)
         return dict(V=V, J=Jt, J_top=float(J[0]), J_bot=float(J[-1]), Jn=d["Jn"], Jp=d["Jp"],
-                    n=d["n"], p=d["p"], Ec=ec, Ev=ev, Fn=z[:, 1], Fp=z[:, 2], phi=z[:, 0], R=d["R"],
+                    n=d["n"], p=d["p"], Ec=ec, Ev=ev, Fn=z[:, 1] - self.shift[1] * V, Fp=z[:, 2] - self.shift[2] * V, phi=z[:, 0], R=d["R"],
                     R_srh=float(np.sum(d["srh"] * h)), R_rad=float(np.sum(d["rad"] * h)), R_aug=float(np.sum(d["aug"] * h)),
                     resid=float(np.max(np.abs(res[:, 1:]))))
 
