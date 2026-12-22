@@ -335,7 +335,9 @@ def _tunnel(E, F, m, h, kT, sgn, chan=None, jdrop=0.0, abrupt=None):
     flat = depth.ravel()
     idx = np.empty(2 * len(ri), dtype=np.int64); idx[0::2] = ri * N + s0; idx[1::2] = ri * N + e1
     peak = np.maximum.reduceat(np.append(flat, 0.0), idx)[0::2]
-    # band edge at the end nearer the energy: at an abrupt interface the edge outside it; elsewhere the band crosses the
+    # band edge at the lower of the two ends (an asymmetric barrier, such as a polarization-tilted AlGaN layer between a
+    # depleted and an accumulated side, counts by its full height; fading by the height above the higher end cut the
+    # tunnelling through a 3 nm Al0.1GaN barrier to 0.45 of the exact current): at an abrupt interface the edge outside it; elsewhere the band crosses the
     # energy inside the end cell, so the edge at the turning point is the energy itself (taking the cell's own edge
     # would make the height jump whenever the turning point moves to the next cell)
     ea = E[s0 - 1]; eb = E[e1]
@@ -343,7 +345,7 @@ def _tunnel(E, F, m, h, kT, sgn, chan=None, jdrop=0.0, abrupt=None):
         ea = np.where(abrupt[s0 - 1], ea, en[ri]); eb = np.where(abrupt[e1 - 1], eb, en[ri])
     else:
         ea = eb = en[ri]
-    side = np.maximum(sgn * ea, sgn * eb) * sgn
+    side = np.minimum(sgn * ea, sgn * eb) * sgn
     hgt = peak + sgn * (en[ri] - side)
     ok = hgt > BARRIER_MIN * kT
     ri, s0, e1, key, hgt = ri[ok], s0[ok], e1[ok], key[ok], hgt[ok]
