@@ -27,7 +27,7 @@ subdivided when Newton fails.
 """
 import numpy as np
 
-from .constants import Q, KB_EV, EPS0
+from .constants import Q, KB_EV, EPS0, HBAR, H
 from .fermi import fd_half, fd_half_deriv
 from . import poisson as P
 from .materials import INSULATORS
@@ -232,6 +232,92 @@ def _recomb_d(cp, n, p, Fn, Fp, kT):
     return R, r_n, r_p, r_F, -r_F
 
 
+# --------------------------------------------------------------------------- tunnelling (WKB, Tsu-Esaki)
+T_MAX_NM = 15.0          # barriers thicker than this are not tunnelled through
+T_MIN = 1e-40            # transmissions below this are dropped
+BARRIER_MIN = 3.0        # kT: a tunnelling barrier must rise at least this far above the energy
+J_TUN_MIN = 1e-6         # A/m^2: tunnelling channels with smaller one-way currents are dropped
+
+
+def _tunnel(E, F, m, h, kT, sgn, nE=None):
+    """Net tunnelling current through every thin barrier of one band.
+
+    E: band edge per cell (eV; electrons: Ec, holes: Ev), F: quasi-Fermi level per cell (eV), m: tunnelling mass per
+    cell (kg), h: cell sizes (m), sgn: +1 electrons, -1 holes. For each energy, a barrier is a run of cells where the
+    carrier is classically forbidden (electrons: Ec > energy; holes: Ev < energy) with allowed cells a (left) and
+    b (right) on both sides. Transmission T = exp(-2 sum kappa h), kappa = sqrt(2 m |E_band - energy|)/hbar
+    (WKB), and the Tsu-Esaki current per unit energy is (q m_a / 2 pi^2 hbar^3) T [S(F_a) - S(F_b)], with the
+    supply function S(F) = kT ln(1 + exp(+-(F - energy)/kT)) of the emitting cells.
+
+    Returns (Jface, gface): the tunnelling current to add to each interior face (A/m^2, along +x), and a local
+    conductance per face (A/m^2 per eV) for the Jacobian. The current through a barrier depends on the quasi-Fermi
+    levels at its two ends, which are not neighbours, so the exact Jacobian is not block tridiagonal. Newton uses
+    instead, for each barrier, its conductance dJ/d(F_b - F_a) spread over the faces between a and b as equal
+    conductances in series (M faces, M times the barrier conductance each): with the quasi-Fermi level of the absent
+    carrier inside the barrier then varying linearly, this reproduces the coupling of a and b (quasi-Newton; the
+    residual uses the exact nonlocal current, so the converged solution does not depend on this choice).
+    """
+    N = len(E)
+    Jf = np.zeros(N - 1); gf = np.zeros(N - 1)
+    lo, hi = float(np.min(E)), float(np.max(E))
+    if hi - lo < 2 * kT:
+        return Jf, gf
+    dE = kT / 4.0
+    en = np.arange(lo + dE / 2, hi, dE)                       # energies (eV)
+    # forbidden cells for each energy
+    forb = (E[None, :] > en[:, None]) if sgn > 0 else (E[None, :] < en[:, None])
+    depth = np.abs(E[None, :] - en[:, None]) * forb          # eV
+    kap = np.sqrt(2.0 * m[None, :] * depth * Q) / HBAR * h[None, :]   # kappa h per cell
+    K = np.concatenate((np.zeros((len(en), 1)), np.cumsum(kap, axis=1)), axis=1)   # K[:, i] = sum over cells < i
+    X = np.concatenate(([0.0], np.cumsum(h)))
+    # runs of forbidden cells strictly inside the device (allowed cells on both sides)
+    pad = np.zeros((len(en), 1), dtype=bool)
+    d = np.diff(np.concatenate((pad, forb, pad), axis=1).astype(np.int8), axis=1)
+    ri, s0 = np.nonzero(d == 1)        # run starts (cell index)
+    _, e1 = np.nonzero(d == -1)        # run ends (one past the last cell)
+    ok = (s0 > 0) & (e1 < N) & ((X[e1] - X[s0]) < T_MAX_NM * 1e-9)
+    ri, s0, e1 = ri[ok], s0[ok], e1[ok]
+    if not len(ri):
+        return Jf, gf
+    # only real barriers: the band must rise at least BARRIER_MIN kT above the energy somewhere in the run (shallow
+    # ripples are crossed by drift-diffusion already, and counting them twice would only stiffen the system)
+    flat = depth.ravel()
+    idx = np.empty(2 * len(ri), dtype=np.int64); idx[0::2] = ri * N + s0; idx[1::2] = ri * N + e1
+    peak = np.maximum.reduceat(np.append(flat, 0.0), idx)[0::2]
+    ok = peak > BARRIER_MIN * kT
+    ri, s0, e1 = ri[ok], s0[ok], e1[ok]
+    if not len(ri):
+        return Jf, gf
+    Tr = np.exp(-2.0 * (K[ri, e1] - K[ri, s0]))
+    keep = Tr > T_MIN
+    ri, s0, e1, Tr = ri[keep], s0[keep], e1[keep], Tr[keep]
+    a, b = s0 - 1, e1
+    x = en[ri]
+    kTJ = kT * Q
+    ua = sgn * (F[a] - x) / kT; ub = sgn * (F[b] - x) / kT
+    Sa = kTJ * np.logaddexp(0.0, ua); Sb = kTJ * np.logaddexp(0.0, ub)
+    pref = Q * m[a] / (2 * np.pi ** 2 * HBAR ** 3) * Tr * dE * Q
+    # drop channels whose one-way currents are both negligible (carriers absent on both sides): they carry nothing
+    # physical but make the quasi-Fermi levels of absent carriers part of the system
+    big = pref * np.maximum(Sa, Sb) > J_TUN_MIN
+    if not big.any():
+        return Jf, gf
+    a, b, pref, Sa, Sb, ua, ub = a[big], b[big], pref[big], Sa[big], Sb[big], ua[big], ub[big]
+    # particle flux from a to b (per m^2 s, times q); electrons carry current against their motion
+    j = -sgn * pref * (Sa - Sb)
+    with np.errstate(over="ignore"):
+        fa = 1.0 / (1.0 + np.exp(-np.clip(ua, -700, 700))); fb = 1.0 / (1.0 + np.exp(-np.clip(ub, -700, 700)))
+    # dJ/d(F_b - F_a) of each barrier channel (dS/dF = sgn q f): the mean of the two one-sided derivatives
+    G = pref * Q * 0.5 * (fa + fb)
+    # current through every face between a and b, and the series-distributed conductance
+    acc = np.zeros(N); accg = np.zeros(N)
+    np.add.at(acc, a, j); np.add.at(acc, b, -j)
+    M = (b - a).astype(float)
+    np.add.at(accg, a, G * M); np.add.at(accg, b, -G * M)
+    Jf = np.cumsum(acc)[:-1]; gf = np.cumsum(accg)[:-1]
+    return Jf, gf
+
+
 # --------------------------------------------------------------------------- block tridiagonal solve
 def _block_cr(A, B, C, d):
     """Block cyclic reduction (vectorized over the blocks of each level): same system as _block_thomas."""
@@ -318,6 +404,17 @@ class Device:
         self.mun_f = self.dface / (0.5 * self.h[:-1] / mu["mu_n"][:-1] + 0.5 * self.h[1:] / mu["mu_n"][1:])
         self.mup_f = self.dface / (0.5 * self.h[:-1] / mu["mu_p"][:-1] + 0.5 * self.h[1:] / mu["mu_p"][1:])
         self.V = 0.0
+        self.tunnel = bool((d.get("bias") or {}).get("tunnel", False))
+        if self.tunnel:
+            kTJ = self.kT * Q
+            iv = np.argmin(st["Ec"], axis=0); ih = np.argmax(st["Ev"], axis=0); c = np.arange(len(self.x))
+            dosm = lambda N: (N / 2.0) ** (2.0 / 3.0) * H ** 2 / (2 * np.pi * kTJ)       # DOS mass of one band (kg)
+            self.m_tn = dosm(st["Nc"][iv, c]); self.m_tp = dosm(st["Nv"][ih, c])
+
+    def _tunnel_all(self, phi, Fn, Fp):
+        st = self.st
+        ec = st["Ec"].min(axis=0) - phi; ev = st["Ev"].max(axis=0) - phi
+        return (_tunnel(ec, Fn, self.m_tn, self.h, self.kT, +1), _tunnel(ev, Fp, self.m_tp, self.h, self.kT, -1))
 
     def contacts(self, V):
         """(phi, F) at the top and bottom contact faces for top-contact voltage V."""
@@ -341,6 +438,9 @@ class Device:
         # face currents (interior)
         Jn = _jn(kT, self.dface, self.mun_f, n[:-1], n[1:], Fn[:-1], Fn[1:])
         Jp = _jp(kT, self.dface, self.mup_f, p[:-1], p[1:], Fp[:-1], Fp[1:])
+        if self.tunnel:
+            (tn, _), (tp, _) = self._tunnel_all(phi, Fn, Fp)
+            Jn = Jn + tn; Jp = Jp + tp
         # contact faces: a node at the face with the contact's potential and Fermi level, material of the edge cell
         first, last = np.array([0]), np.array([len(phi) - 1])
         cT, cB = self._contact_carriers(V)
@@ -397,6 +497,10 @@ class Device:
         b_phi, b_F = jp1 * dp[1:], jF1 + jp1 * dp[1:]
         B[:-1, 2, 0] += a_phi; B[:-1, 2, 2] += a_F; C[:-1, 2, 0] += b_phi; C[:-1, 2, 2] += b_F
         A[1:, 2, 0] -= a_phi; A[1:, 2, 2] -= a_F; B[1:, 2, 0] -= b_phi; B[1:, 2, 2] -= b_F
+        # tunnelling: series-distributed barrier conductances on the faces (see _tunnel; quasi-Newton)
+        if self.tunnel:
+            for k, (_, g) in ((1, self._tunnel_all(phi, Fn, Fp)[0]), (2, self._tunnel_all(phi, Fn, Fp)[1])):
+                B[:-1, k, k] -= g; C[:-1, k, k] += g; A[1:, k, k] += g; B[1:, k, k] -= g
         # contact faces (the contact node is fixed)
         cT, cB = self._contact_carriers(V)
         dT, dB = 0.5 * h[0], 0.5 * h[-1]
