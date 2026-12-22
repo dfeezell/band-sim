@@ -15,8 +15,15 @@ Face currents use the Scharfetter-Gummel scheme written with the effective poten
 psi_n = Fn - kT ln(n/N0) and psi_p = Fp + kT ln(p/N0), which hold band offsets, valleys and degeneracy:
   Jn,i+1/2 = q mu kT/d B(dpsi_n/kT) n_i (exp((Fn,i+1 - Fn,i)/kT) - 1)
   Jp,i+1/2 = q mu kT/d B(-dpsi_p/kT) p_i (1 - exp(-(Fp,i+1 - Fp,i)/kT))
-with B(t) = t/(exp(t) - 1). Abrupt heterojunctions are treated as a steep drift-diffusion step (no separate
-thermionic-emission condition yet).
+with B(t) = t/(exp(t) - 1).
+
+Thermionic emission (design bias.thermionic, default off): at a face between two layers whose band edges differ, the
+face current is the net thermionic flux over the higher edge (the "barrier" cell h), per valley v:
+  Jn = q sum_v v_v Nc,v [F1/2((phi_h + Fn,b - Ec,v,h)/kT) - F1/2((phi_h + Fn,a - Ec,v,h)/kT)],  v_v = sqrt(kT/2 pi m_v)
+i.e. the electrons on each side that could sit at the barrier edge, moving at the thermal velocity (q v Nc = A* T^2,
+the Richardson constant). It is zero when Fn is continuous, so equilibrium is unchanged; holes likewise over the lower
+valence-band edge. Off, abrupt heterojunctions are a steep drift-diffusion step over one cell spacing, which for a
+barrier thinner than the mean free path lets far more current over it than the thermionic limit.
 
 Contacts: the applied voltage V is on the top contact, the bottom contact is ground. Ohmic: Fn = Fp = -qV and the
 potential that makes the contact cell neutral; Schottky: Fn = Fp = -qV at the metal (infinite surface recombination)
@@ -232,14 +239,16 @@ def _recomb_d(cp, n, p, Fn, Fp, kT):
     return R, r_n, r_p, r_F, -r_F
 
 
+N_REL = 1e-20            # carriers below this fraction of their peak density count as absent (Device._newton)
 J_CELL = 1e-6           # A/m^2 (1e-10 A/cm^2): tolerated current imbalance per cell (see Device.newton)
 
 # --------------------------------------------------------------------------- tunnelling (WKB, Tsu-Esaki)
 T_MAX_NM = 15.0          # barriers thicker than this are not tunnelled through
 T_MIN = 1e-40            # transmissions below this are dropped
+ABRUPT_KT = 2.0          # kT: band step across one face above which it counts as abrupt (see _tunnel)
 BARRIER_MIN = 3.0        # kT: a tunnelling barrier must rise at least this far above the energy
 J_TUN_MIN = 1e-6         # A/m^2: tunnelling channels with smaller one-way currents are dropped
-J_TUN_REL = 1e-4         # ... and so are those below this fraction of the device current (see Device.newton)
+J_TUN_REL = 1e-4         # ... and so are the weakest ones, up to this fraction of the device current in all (Device.newton)
 NOPAIR = (np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64), np.zeros(0), np.zeros(0))
 
 
@@ -259,7 +268,7 @@ def _overlaps(key, ref, N):
     return out
 
 
-def _tunnel(E, F, m, h, kT, sgn, chan=None, jmin=J_TUN_MIN):
+def _tunnel(E, F, m, h, kT, sgn, chan=None, jdrop=0.0, abrupt=None):
     """Net tunnelling current through every thin barrier of one band.
 
     E: band edge per cell (eV; electrons: Ec, holes: Ev), F: quasi-Fermi level per cell (eV), m: tunnelling mass per
@@ -268,6 +277,12 @@ def _tunnel(E, F, m, h, kT, sgn, chan=None, jmin=J_TUN_MIN):
     b (right) on both sides. Transmission T = exp(-2 sum kappa h), kappa = sqrt(2 m |E_band - energy|)/hbar
     (WKB), and the Tsu-Esaki current per unit energy is (q m_a / 2 pi^2 hbar^3) T [S(F_a) - S(F_b)], with the
     supply function S(F) = kT ln(1 + exp(+-(F - energy)/kT)) of the emitting cells.
+
+    abrupt: optional bool per interior face, True at a heterointerface where this band steps by more than
+    ABRUPT_KT kT. Where a barrier begins or ends at such a step, WKB (which assumes a slowly varying potential) is
+    corrected by the matching factor of an abrupt step, 4/(r + 1/r) with r = (kappa/m_barrier)/(k/m_outside)
+    (BenDaniel-Duke conditions): for a rectangular barrier the two factors give the thick-barrier limit of the exact
+    transmission, 16 r^2/(1 + r^2)^2 exp(-2 kappa d). Smooth (graded or field-induced) turning points keep plain WKB.
 
     chan: if given, an array of channel keys (from an earlier call) to use instead of selecting channels by the
     BARRIER_MIN and J_TUN_MIN thresholds. Newton freezes the channel set during one solve so that the residual is a
@@ -311,16 +326,29 @@ def _tunnel(E, F, m, h, kT, sgn, chan=None, jmin=J_TUN_MIN):
         ri, s0, e1, key = ri[ok], s0[ok], e1[ok], key[ok]
         if not len(ri):
             return Jf, gf, none, NOPAIR
-    # only real barriers: the band must rise at least BARRIER_MIN kT above the energy somewhere in the run (shallow
-    # ripples are crossed by drift-diffusion already, and counting them twice would only stiffen the system)
+    # only real barriers: the band inside the run must rise at least BARRIER_MIN kT above the band edge at the nearer
+    # of its two ends (shallow ripples are crossed by drift-diffusion already, and counting them twice would only
+    # stiffen the system). Energies close to the top of a real barrier still count.
     flat = depth.ravel()
     idx = np.empty(2 * len(ri), dtype=np.int64); idx[0::2] = ri * N + s0; idx[1::2] = ri * N + e1
     peak = np.maximum.reduceat(np.append(flat, 0.0), idx)[0::2]
-    ok = (peak > BARRIER_MIN * kT) if chan is None else np.ones(len(ri), dtype=bool)
+    side = np.maximum(sgn * E[s0 - 1], sgn * E[e1]) * sgn          # band edge at the end nearer the energy
+    hgt = peak + sgn * (en[ri] - side)
+    ok = (hgt > BARRIER_MIN * kT) if chan is None else np.ones(len(ri), dtype=bool)
     ri, s0, e1, key = ri[ok], s0[ok], e1[ok], key[ok]
     if not len(ri):
         return Jf, gf, none, NOPAIR
     Tr = np.exp(-2.0 * (K[ri, e1] - K[ri, s0]))
+    if abrupt is not None:
+        x = en[ri]
+        for o, i in ((s0 - 1, s0), (e1, e1 - 1)):             # (outside allowed cell, first forbidden cell) per side
+            f = abrupt[np.minimum(o, i)]
+            if f.any():
+                kk = np.sqrt(2 * m[o] * np.abs(x - E[o]) * Q) / HBAR / m[o]
+                kp = np.sqrt(2 * m[i] * np.abs(E[i] - x) * Q) / HBAR / m[i]
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    fac = np.where(kk > 0, 4.0 * kk * kp / (kk * kk + kp * kp), 0.0)
+                Tr = np.where(f, Tr * fac, Tr)
     keep = (Tr > T_MIN) if chan is None else np.ones(len(ri), dtype=bool)
     ri, s0, e1, Tr, key = ri[keep], s0[keep], e1[keep], Tr[keep], key[keep]
     a, b = s0 - 1, e1
@@ -331,7 +359,16 @@ def _tunnel(E, F, m, h, kT, sgn, chan=None, jmin=J_TUN_MIN):
     pref = Q * m[a] / (2 * np.pi ** 2 * HBAR ** 3) * Tr * dE * Q
     # drop channels whose one-way currents are both negligible (carriers absent on both sides): they carry nothing
     # physical but make the quasi-Fermi levels of absent carriers part of the system
-    big = (pref * np.maximum(Sa, Sb) > jmin) if chan is None else np.ones(len(a), dtype=bool)
+    if chan is None:
+        # drop channels whose one-way currents are below J_TUN_MIN, and then the weakest ones for as long as their
+        # one-way currents add up to less than jdrop
+        c = pref * np.maximum(Sa, Sb)
+        big = c > J_TUN_MIN
+        if jdrop > 0 and big.any():
+            o = np.nonzero(big)[0]; o = o[np.argsort(c[o])]
+            big[o[np.cumsum(c[o]) < jdrop]] = False
+    else:
+        big = np.ones(len(a), dtype=bool)
     if not big.any():
         return Jf, gf, none, NOPAIR
     a, b, pref, Sa, Sb, ua, ub, key = a[big], b[big], pref[big], Sa[big], Sb[big], ua[big], ub[big], key[big]
@@ -449,21 +486,89 @@ class Device:
         self.mun_f = self.dface / (0.5 * self.h[:-1] / mu["mu_n"][:-1] + 0.5 * self.h[1:] / mu["mu_n"][1:])
         self.mup_f = self.dface / (0.5 * self.h[:-1] / mu["mu_p"][:-1] + 0.5 * self.h[1:] / mu["mu_p"][1:])
         self.V = 0.0
+        self._setup_te()
         self.tunnel = bool((d.get("bias") or {}).get("tunnel", False))
         self.chan = None
-        self.jmin = J_TUN_MIN
+        self.jdrop = 0.0
+        self.jlast = 0.0
+        # Newton safeguards for the barrier models (see _newton); plain drift-diffusion keeps its original iteration
+        self.robust = self.tunnel or self.te_n is not None or self.te_p is not None
         if self.tunnel:
             kTJ = self.kT * Q
             iv = np.argmin(st["Ec"], axis=0); ih = np.argmax(st["Ev"], axis=0); c = np.arange(len(self.x))
             dosm = lambda N: (N / 2.0) ** (2.0 / 3.0) * H ** 2 / (2 * np.pi * kTJ)       # DOS mass of one band (kg)
             self.m_tn = dosm(st["Nc"][iv, c]); self.m_tp = dosm(st["Nv"][ih, c])
+            # abrupt band steps: heterointerfaces (layer changes) where the band edge jumps by more than ABRUPT_KT kT
+            het = st["layer"][1:] != st["layer"][:-1]
+            ec0, ev0 = st["Ec"].min(axis=0), st["Ev"].max(axis=0)
+            self.ab_n = het & (np.abs(np.diff(ec0)) > ABRUPT_KT * self.kT)
+            self.ab_p = het & (np.abs(np.diff(ev0)) > ABRUPT_KT * self.kT)
+
+    def _setup_te(self):
+        """Faces where thermionic emission replaces the drift-diffusion flux, and per-valley constants.
+
+        Per valley the barrier is the higher of the two edges (holes: the lower), and the Richardson constant uses the
+        smaller of the two DOS masses (transverse momentum is conserved across the interface, so only carriers whose
+        transverse energy fits on both sides cross); v N = sqrt(kT / 2 pi m) 2 (2 pi m kT / h^2)^1.5 is proportional to
+        m, so the top cell's v N is scaled by m_min / m_top. A valley only connects to the same valley on the other
+        side (no intervalley transfer at the interface)."""
+        st = self.st
+        self.te_n = self.te_p = None
+        if not (st["design"].get("bias") or {}).get("thermionic", False):
+            return
+        lay = st["layer"]
+        f = np.nonzero(lay[:-1] != lay[1:])[0]
+        kTJ = self.kT * Q
+        ecm = st["Ec"].min(axis=0); evm = st["Ev"].max(axis=0)
+        mass = lambda N: (N / 2.0) ** (2.0 / 3.0) * H ** 2 / (2 * np.pi * kTJ)
+
+        def pack(ff, E, N, sgn):
+            Ea, Eb = E[:, ff], E[:, ff + 1]
+            h = ff[None, :] + ((sgn * Eb) > (sgn * Ea))                     # top cell per valley
+            ma, mb = mass(N[:, ff]), mass(N[:, ff + 1])
+            v = np.arange(E.shape[0])[:, None]
+            mt = mass(N[v, h])
+            vN = np.sqrt(kTJ / (2 * np.pi * mt)) * N[v, h] * np.minimum(ma, mb) / mt
+            return dict(f=ff, h=h, vN=vN, E=E[v, h])
+
+        sel = np.abs(np.diff(ecm)[f]) > 1e-3
+        if sel.any():
+            self.te_n = pack(f[sel], st["Ec"], st["Nc"], 1.0)
+        sel = np.abs(np.diff(evm)[f]) > 1e-3
+        if sel.any():
+            self.te_p = pack(f[sel], st["Ev"], st["Nv"], -1.0)
+
+    def _te(self, phi, Fn, Fp, deriv=False):
+        """Thermionic face currents (A/m^2) and derivatives: electrons w.r.t. (Fn_a, Fn_b, phi_h), holes (Fp_a, Fp_b,
+        phi_h). F(x1) - F(x0) is evaluated as F(x0) expm1(dx + eta(x1) - eta(x0)), eta = ln F - x, so that a net current
+        far below the one-way fluxes is not lost to round-off."""
+        kT, out = self.kT, {}
+        for key, F, sgn in (("n", Fn, 1.0), ("p", Fp, -1.0)):
+            t = self.te_n if key == "n" else self.te_p
+            if t is None:
+                out[key] = None; continue
+            f, h = t["f"], t["h"]
+            with np.errstate(invalid="ignore", over="ignore", under="ignore", divide="ignore"):
+                x0 = sgn * (phi[h] + F[f] - t["E"]) / kT
+                dx = sgn * (F[f + 1] - F[f]) / kT
+                x1 = x0 + dx
+                f0, f1 = fd_half(x0), fd_half(x1)
+                eta = np.log(np.maximum(f1, 1e-300)) - x1 - (np.log(np.maximum(f0, 1e-300)) - x0)
+                J = sgn * Q * np.sum(t["vN"] * f0 * np.expm1(np.clip(dx + eta, -700, 700)), axis=0)
+                if deriv:
+                    g0 = Q * t["vN"] * fd_half_deriv(x0) / kT
+                    g1 = Q * t["vN"] * fd_half_deriv(x1) / kT
+                    out[key] = (J, -g0.sum(axis=0), g1.sum(axis=0), g1 - g0)          # d/dphi per valley
+                else:
+                    out[key] = J
+        return out
 
     def _tunnel_all(self, phi, Fn, Fp):
         st = self.st
         ec = st["Ec"].min(axis=0) - phi; ev = st["Ev"].max(axis=0) - phi
         cn, cp = self.chan if self.chan is not None else (None, None)
-        tn = _tunnel(ec, Fn, self.m_tn, self.h, self.kT, +1, cn, self.jmin)
-        tp = _tunnel(ev, Fp, self.m_tp, self.h, self.kT, -1, cp, self.jmin)
+        tn = _tunnel(ec, Fn, self.m_tn, self.h, self.kT, +1, cn, self.jdrop, self.ab_n)
+        tp = _tunnel(ev, Fp, self.m_tp, self.h, self.kT, -1, cp, self.jdrop, self.ab_p)
         return tn, tp
 
     def contacts(self, V):
@@ -488,6 +593,12 @@ class Device:
         # face currents (interior)
         Jn = _jn(kT, self.dface, self.mun_f, n[:-1], n[1:], Fn[:-1], Fn[1:])
         Jp = _jp(kT, self.dface, self.mup_f, p[:-1], p[1:], Fp[:-1], Fp[1:])
+        if self.te_n is not None or self.te_p is not None:
+            te = self._te(phi, Fn, Fp)
+            if te["n"] is not None:
+                Jn[self.te_n["f"]] = te["n"]
+            if te["p"] is not None:
+                Jp[self.te_p["f"]] = te["p"]
         if self.tunnel:
             (tn, *_), (tp, *_) = self._tunnel_all(phi, Fn, Fp)
             Jn = Jn + tn; Jp = Jp + tp
@@ -539,14 +650,32 @@ class Device:
         J, jn0, jn1, jF0, jF1 = _jn_d(kT, self.dface, self.mun_f, n[:-1], n[1:], Fn[:-1], Fn[1:])
         a_phi, a_F = jn0 * dn[:-1], jF0 + jn0 * dn[:-1]          # w.r.t. cell a = i (left)
         b_phi, b_F = jn1 * dn[1:], jF1 + jn1 * dn[1:]            # w.r.t. cell b = i+1 (right)
+        te = self._te(phi, Fn, Fp, deriv=True) if (self.te_n is not None or self.te_p is not None) else None
+        if te is not None and te["n"] is not None:
+            f = self.te_n["f"]; a_phi[f] = a_F[f] = b_phi[f] = b_F[f] = 0.0
         # row i (left cell): + J ; row i+1 (right cell): - J
         B[:-1, 1, 0] += a_phi; B[:-1, 1, 1] += a_F; C[:-1, 1, 0] += b_phi; C[:-1, 1, 1] += b_F
         A[1:, 1, 0] -= a_phi; A[1:, 1, 1] -= a_F; B[1:, 1, 0] -= b_phi; B[1:, 1, 1] -= b_F
         J, jp0, jp1, jF0, jF1 = _jp_d(kT, self.dface, self.mup_f, p[:-1], p[1:], Fp[:-1], Fp[1:])
         a_phi, a_F = jp0 * dp[:-1], jF0 + jp0 * dp[:-1]
         b_phi, b_F = jp1 * dp[1:], jF1 + jp1 * dp[1:]
+        if te is not None and te["p"] is not None:
+            f = self.te_p["f"]; a_phi[f] = a_F[f] = b_phi[f] = b_F[f] = 0.0
         B[:-1, 2, 0] += a_phi; B[:-1, 2, 2] += a_F; C[:-1, 2, 0] += b_phi; C[:-1, 2, 2] += b_F
         A[1:, 2, 0] -= a_phi; A[1:, 2, 2] -= a_F; B[1:, 2, 0] -= b_phi; B[1:, 2, 2] -= b_F
+        # thermionic faces: J(F_a, F_b, phi_h) enters row a with + and row b with -
+        for k, t in ((1, self.te_n), (2, self.te_p)):
+            if t is None:
+                continue
+            _, dFa, dFb, dph = te["n" if k == 1 else "p"]
+            f, hcell = t["f"], t["h"]
+            a, b = f, f + 1
+            np.add.at(B, (a, k, k), dFa); np.add.at(C, (a, k, k), dFb)
+            np.add.at(A, (b, k, k), -dFa); np.add.at(B, (b, k, k), -dFb)
+            for v in range(hcell.shape[0]):
+                left = hcell[v] == a; dv = dph[v]
+                np.add.at(B, (a[left], k, 0), dv[left]); np.add.at(A, (b[left], k, 0), -dv[left])
+                np.add.at(C, (a[~left], k, 0), dv[~left]); np.add.at(B, (b[~left], k, 0), -dv[~left])
         # tunnelling: a barrier current couples its two end cells, which are not neighbours. Those terms are kept out
         # of the block-tridiagonal part and stored as low-rank updates (rows a and b of the carrier's continuity
         # equation, columns F_a and F_b), which _newton adds exactly with the Woodbury identity. The dependence of the
@@ -604,16 +733,14 @@ class Device:
         if not self.tunnel:
             return self._newton(z, V, tol, max_iter)
         its = 0
+        # the weakest channels, together carrying less than J_TUN_REL of the device current, are left out: they change
+        # nothing at the solver's accuracy, and those that end where their carrier is absent make that carrier's
+        # quasi-Fermi level there (which then has nothing else to fix it) part of the system. The device current is
+        # taken from the last converged solution (the start state is not one at this voltage).
+        self.jdrop = J_TUN_REL * self.jlast
+        self.chan = None
+        self.chan = tuple(t[2] for t in self._tunnel_all(z[:, 0], z[:, 1], z[:, 2]))
         for _ in range(4):
-            self.chan = None
-            # channels carrying less than J_TUN_REL of the device current are left out: they change nothing at the
-            # solver's accuracy, and those that end where their carrier is absent make that carrier's quasi-Fermi
-            # level there (which then has nothing else to fix it) part of the system
-            self.jmin = J_TUN_MIN
-            _, d0 = self.residual(z, V, parts=True)
-            self.jmin = max(J_TUN_MIN, J_TUN_REL * abs(terminal_current(d0, self.h)))
-            ph, Fn, Fp = z[:, 0], z[:, 1], z[:, 2]
-            self.chan = tuple(t[2] for t in self._tunnel_all(ph, Fn, Fp))
             z, ok, it = self._newton(z, V, tol, max_iter)
             its += it
             if not ok:
@@ -621,11 +748,16 @@ class Device:
                 return z, False, its
             prev = self.chan
             self.chan = None
+            self.jdrop = 0.0
+            _, d0 = self.residual(z, V, parts=True)
+            self.jlast = abs(terminal_current(d0, self.h))
+            self.jdrop = J_TUN_REL * self.jlast
             new = tuple(t[2] for t in self._tunnel_all(z[:, 0], z[:, 1], z[:, 2]))
             N = len(z)
             if all(_overlaps(a, b, N).all() and _overlaps(b, a, N).all() for a, b in zip(prev, new)):
                 self.chan = prev
                 return z, True, its
+            self.chan = new
         self.chan = prev
         return z, True, its
 
@@ -639,6 +771,17 @@ class Device:
             F = np.abs(z[:, 1 + c]) + kT
             g = Q * mu / self.dface * np.maximum(dens[:-1], dens[1:]) * eps * np.maximum(F[:-1], F[1:])
             out[:-1, c] += g; out[1:, c] += g
+        # thermionic faces: the conductance dJ/dF of the one-way fluxes, which can far exceed the net current
+        if self.te_n is not None or self.te_p is not None:
+            phi = z[:, 0]
+            te = self._te(phi, z[:, 1], z[:, 2], deriv=True)
+            for c, (key, t) in enumerate((("n", self.te_n), ("p", self.te_p))):
+                if t is None:
+                    continue
+                f = t["f"]
+                F = np.maximum(np.abs(z[f, 1 + c]), np.abs(z[f + 1, 1 + c])) + kT
+                g = (np.abs(te[key][1]) + np.abs(te[key][2])) * eps * F
+                np.add.at(out[:, c], f, g); np.add.at(out[:, c], f + 1, g)
         return out
 
     def _woodbury(self, A, B, C, s, x):
@@ -672,11 +815,11 @@ class Device:
             A, B, C = self.jacobian(z, V)
             # row scaling
             s = np.maximum(np.max(np.abs(B), axis=2), 1e-300)
-            # Also converged when Poisson holds to 1 nV (residual / its largest derivative) and every continuity
+            # Also converged when Poisson holds to 0.1 uV (residual / its largest derivative) and every continuity
             # equation balances to 1e-6 of the largest current plus J_CELL. Needed with tunnelling, whose Jacobian is
             # approximate (quasi-Newton, linear convergence), where the update of the quasi-Fermi level of a carrier
             # that is absent can stay above the update tolerance while changing nothing physical.
-            if it > 1 and self.tunnel and np.all(np.abs(R[:, 0]) < 1e-9 * s[:, 0]):
+            if it > 1 and self.robust and np.all(np.abs(R[:, 0]) < 1e-7 * s[:, 0]):
                 Jt = abs(terminal_current(parts, self.h))
                 if np.all(np.abs(R[:, 1:]) < 1e-6 * Jt + J_CELL + self._jnoise(z, parts)):
                     return z, True, it
@@ -692,20 +835,25 @@ class Device:
                 i = np.unravel_index(np.argmax(np.abs(dz)), dz.shape)
                 rr = np.abs(R[:, 1:]) - (1e-6 * abs(terminal_current(parts, self.h)) + J_CELL + self._jnoise(z, parts))
                 j = np.unravel_index(np.argmax(rr), rr.shape)
-                print("  it %d big %.2e at %s | worst R excess %.2e at %s | Poisson ok %s | chans %s" % (it, big, i, rr[j], j,
-                      np.all(np.abs(R[:, 0]) < 1e-9 * s[:, 0]), [len(c) for c in self.chan]))
-            if self.tunnel:
-                # with tunnelling a barrier current can end where its carrier is nearly absent; there the quasi-Fermi
+                pr = np.abs(R[:, 0]) / s[:, 0]; k = int(np.argmax(pr))
+                print("  it %d big %.2e at %s | worst R excess %.2e at %s | Poisson worst %.1e V at %d | chans %s" % (it, big, i, rr[j], j,
+                      pr[k], k, [len(c) for c in self.chan] if self.chan is not None else None))
+            if self.robust:
+                # With the barrier models a current can end where its carrier is nearly absent; there the quasi-Fermi
                 # level has to climb many kT to absorb it, which under a global step limit would stall every other
-                # unknown. So the potential update is limited as a whole and each quasi-Fermi level on its own.
-                bp = np.max(np.abs(dz[:, 0]))
+                # unknown. So the step is scaled as a whole by the largest update of the potential and of the
+                # quasi-Fermi levels where their carriers are present (density above N_REL of their peak and 1e6
+                # m^-3), and the quasi-Fermi levels of absent carriers are then clipped on their own.
+                rel = np.stack([parts["n"] > max(1e6, N_REL * parts["n"].max()),
+                                parts["p"] > max(1e6, N_REL * parts["p"].max())], axis=1)
+                bp = max(np.max(np.abs(dz[:, 0])), np.max(np.abs(dz[:, 1:]) * rel))
                 if bp > lim:
                     dz = dz * (lim / bp)
                 dz[:, 1:] = np.clip(dz[:, 1:], -lim, lim)
             elif big > lim:
                 dz = dz * (lim / big)
             z = z + dz
-            if self.tunnel:
+            if self.robust:
                 # without generation, the steady-state quasi-Fermi levels lie between the contact Fermi levels; keeping
                 # them there stops the level of an absent carrier from running away in the first iterations
                 (_, FT), (_, FB) = self.contacts(V)
