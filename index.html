@@ -8,7 +8,7 @@
 <meta name="description" content="Browser-based 1D semiconductor band diagram simulator: heterostructures, pn junctions, quantum wells, III-nitride polarization at any orientation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="web/app.css?v=0.3.17">
+<link rel="stylesheet" href="web/app.css?v=0.3.18">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 </head>
@@ -184,6 +184,8 @@
         <span class="status" id="bi-status"></span>
       </div>
       <div class="plot-opts">
+        <label title="Carriers crossing an abrupt band offset (heterointerface) by thermionic emission over it (Richardson current of each valley) instead of drift-diffusion through the step"><input type="checkbox" id="bi-te"> Thermionic emission</label>
+        <label title="Electrons and holes tunnelling through barriers up to 15 nm thick (WKB transmission with the abrupt-interface correction, Tsu–Esaki current), added to drift-diffusion. Intraband only: no band-to-band tunnelling yet."><input type="checkbox" id="bi-tun"> Tunnelling</label>
         <label><input type="checkbox" id="bi-log" checked> log |J|</label>
         <label title="Current carried by each recombination process: q times the rate integrated over the structure"><input type="checkbox" id="bi-parts" checked> Recombination parts</label>
         <span class="hint">Click a point on the I–V curve to show its band diagram and carriers.</span>
@@ -222,11 +224,11 @@
 <div class="loading" id="loading"><div class="spinner"></div><div id="loading-msg">Loading the Python engine (about 10 s the first time)…</div></div>
 <div class="toast" id="toast"></div>
 
-<script src="web/about.js?v=0.3.17"></script>
-<script src="web/stackviz.js?v=0.3.17"></script>
-<script src="web/editor.js?v=0.3.17"></script>
-<script src="web/sweep.js?v=0.3.17"></script>
-<script src="web/bias.js?v=0.3.17"></script>
-<script src="web/app.js?v=0.3.17"></script>
+<script src="web/about.js?v=0.3.18"></script>
+<script src="web/stackviz.js?v=0.3.18"></script>
+<script src="web/editor.js?v=0.3.18"></script>
+<script src="web/sweep.js?v=0.3.18"></script>
+<script src="web/bias.js?v=0.3.18"></script>
+<script src="web/app.js?v=0.3.18"></script>
 </body>
 </html>

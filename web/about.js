@@ -6,9 +6,9 @@ quantum wells, HEMTs and tunnel junctions, in Si, GaAs- and InP-based III-V allo
 III-nitrides it handles polar, semipolar and nonpolar growth orientations with adjustable polarization.
 Everything runs in your browser: the physics engine is Python (numpy) running in Pyodide.</p>
 <p><b>This is version ${"0.3"}:</b> the self-consistent Poisson solution at thermal equilibrium, with optional
-Schrödinger–Poisson quantization of wells, 2DEGs and inversion layers, and (new, first part of step 3) a drift-diffusion
-solver for applied bias in the <i>Bias (I–V)</i> tab. Coming next: thermionic emission over heterobarriers, quantum states
-under bias, and tunneling.</p>
+Schrödinger–Poisson quantization of wells, 2DEGs and inversion layers, and (step 3) a drift-diffusion
+solver for applied bias in the <i>Bias (I–V)</i> tab, with optional thermionic emission at heterointerfaces and tunneling
+through barriers. Coming next: quantum states under bias and band-to-band tunneling.</p>
 
 <h2>How to use it</h2>
 <ul>
@@ -188,9 +188,26 @@ alloys combined harmonically, the rest log-linearly in composition) and can be c
 <i>Transport</i>. Mobilities are constant (no doping or field dependence yet).</li>
 <li><b>Check:</b> a GaAs pn diode reproduces the Shockley diffusion current plus the Sah–Noyce–Shockley depletion recombination
 current within 0.4–6 % from 0.2 to 1.0 V (ideality factor 2 → 1).</li>
-<li><b>Limitations of this first version:</b> at heterointerfaces the current is pure drift-diffusion; thermionic emission over
-band offsets is not yet included, so carriers cross barriers such as an AlGaN electron-blocking layer less easily than they
-should, and nitride LEDs turn on at too high a voltage. Quantum states (Schrödinger) are not recomputed under bias; no tunneling.</li>
+<li><b>Thermionic emission</b> (switch <i>Thermionic emission</i>, off by default): at each abrupt band offset the face current of
+each conduction valley (and of the holes) is the net Richardson flux over the step, q·v·N·[F<sub>1/2</sub>(η<sub>1</sub>) −
+F<sub>1/2</sub>(η<sub>0</sub>)], with v = (kT/2πm)<sup>½</sup>, both sides referred to the higher band edge, and the smaller
+of the two masses (a valley couples only to the same valley). On a fine mesh plain drift-diffusion treats a step as a
+steep, very conductive ramp and lets too much current over it: for n⁺GaAs / 5 nm Al<sub>0.4</sub>GaAs / n⁺GaAs it gives
+2.6× the full quantum current.</li>
+<li><b>Tunneling</b> (switch <i>Tunneling</i>, off by default): at each energy, carriers tunnel through every barrier up to
+15 nm thick, with the WKB transmission exp(−2∫κdx) times, at an abrupt interface, the matching factor
+4kκ′/(k²+κ′²) (BenDaniel–Duke, k/m and κ/m), and the Tsu–Esaki supply function of the quasi-Fermi levels at the two
+classical turning points. The current is added to drift-diffusion (thermionic emission handles energies above the barrier).
+Checks: rectangular barriers within 2 % of the exact transfer-matrix current, triangular (field-tilted) barriers within
+2–9 %, and the GaAs/AlGaAs barrier above within 10 % of the full quantum current with both switches on. Only intraband
+tunneling (electrons through conduction-band barriers, holes through valence-band barriers): no band-to-band (Zener)
+tunneling yet, so tunnel junctions do not conduct.</li>
+<li><b>Nitride LEDs:</b> with thermionic emission the polarization spikes at each well/barrier interface hold back electrons
+and holes (about 0.1–0.3 eV of quasi-Fermi-level drop each), and the c-plane LED example passes only ~10⁻³ A/cm² at
+3.6 V. Tunneling through the thin spike tips helps, but a 1D model with full polarization keeps a high turn-on voltage, as
+2D simulations without V-pits also find for green LEDs (Ho et al., Phys. Rev. Applied 17, 014033, 2022); in real devices
+V-pits and indium fluctuations open lower-voltage paths (planned).</li>
+<li><b>Other limitations:</b> quantum states (Schrödinger) are not recomputed under bias; mobilities are constant.</li>
 </ul>
 <h3>Fixed sheet charges</h3>
 <p>Each layer can carry a fixed sheet charge on its top face (in q·cm⁻²), for oxide fixed charge Q<sub>f</sub>, interface donors on
@@ -273,7 +290,7 @@ versus composition.</p>
 
 <h2>Known limitations (version 0.3)</h2>
 <ul>
-<li>Bias: drift-diffusion only (no thermionic emission at heterobarriers, no tunneling, constant mobilities, no quantum states under bias, no MOS gates).</li>
+<li>Bias: thermionic emission and tunneling are optional and intraband only (no band-to-band tunneling); constant mobilities, no quantum states under bias, no MOS gates.</li>
 <li>Carriers are classical unless the Quantum switch is on; with it, quantization uses the single-band effective-mass model
 (no k·p valence-band mixing, no nonparabolicity, no excitons).</li>
 <li>Nitrides: one valence band with an effective DOS mass; its edge is the top of the three strained valence bands (heavy, light or crystal-field hole, whichever is highest).</li>

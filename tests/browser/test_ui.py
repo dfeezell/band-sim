@@ -729,6 +729,20 @@ def test_bias_tab(app):
     app.pg.wait_for_function("!BI.running && BI.pts.length === 11", timeout=180000)
     J2 = app.pg.evaluate("BI.pts.map(p => p.J)")
     assert J2[-1] < J[-1], "lower hole mobility should lower the diode current"
+    # thermionic emission and tunnelling switches: stored in the design, used by the run, kept by undo
+    app.load("gaas_algaas_heterojunction.band.json")
+    app.tab("bias")
+    assert not app.pg.is_checked("#bi-te") and not app.pg.is_checked("#bi-tun")
+    app.mark(); app.pg.check("#bi-te"); app.wait_solved()
+    app.mark(); app.pg.check("#bi-tun"); app.wait_solved()
+    assert app.pg.evaluate("S.design.bias") == {"thermionic": True, "tunnel": True}
+    app.pg.fill("#bi-from", "0"); app.pg.fill("#bi-to", "0.2"); app.pg.fill("#bi-step", "0.1")
+    app.pg.click("#bi-run")
+    app.pg.wait_for_function("!BI.running && BI.pts.length === 3", timeout=180000)
+    app.pg.click("#tabs button[data-tab=bands]")
+    app.mark(); app.pg.keyboard.press("Control+z"); app.wait_solved()
+    app.tab("bias")
+    assert app.pg.evaluate("S.design.bias.tunnel") is False and app.pg.is_checked("#bi-te") and not app.pg.is_checked("#bi-tun")
     # a MOS structure is refused with a message, not an error
     app.load("si_mos_inversion.band.json")
     assert app.pg.evaluate("BI.pts.length") == 0

@@ -896,7 +896,7 @@ class Device:
             # equation balances to 1e-6 of the largest current plus J_CELL. Needed with tunnelling, whose Jacobian is
             # approximate (quasi-Newton, linear convergence), where the update of the quasi-Fermi level of a carrier
             # that is absent can stay above the update tolerance while changing nothing physical.
-            if it > 1 and self.robust and np.all(np.abs(R[:, 0]) < 1e-7 * s[:, 0]):
+            if it > 1 and np.all(np.abs(R[:, 0]) < 1e-7 * s[:, 0]):
                 Jt = abs(terminal_current(parts, self.h))
                 Jtop = parts["Jn"][0] + parts["Jp"][0]; Jbot = parts["Jn"][-1] + parts["Jp"][-1]
                 if (np.all(np.abs(R[:, 1:]) < 1e-6 * Jt + J_CELL + self._jnoise(z, parts))

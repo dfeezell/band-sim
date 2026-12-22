@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from band_sim import structure as ST, poisson as P, transport as T, api
-from band_sim.constants import Q, KB_EV
+from band_sim.constants import Q, KB_EV, HBAR, M0
 
 EX = os.path.join(os.path.dirname(__file__), "..", "examples")
 
@@ -112,3 +112,77 @@ def test_reverse_bias_saturates():
     r = api.bias(_load("gaas_pn_junction"), [-0.5, -1.0, -2.0])
     J = np.array(r["J"])
     assert np.all(J < 0) and np.all(np.abs(J) < 1e-6)
+
+
+# --------------------------------------------------------------------------- thermionic emission and tunnelling (3b)
+KT = 0.025852
+
+
+def _rect_barrier(V0, d, mw, mb, Fa, Fb, h=0.05e-9, L=20e-9):
+    nL = int(L / h); nb = int(round(d / h)); N = 2 * nL + nb
+    E = np.zeros(N); E[nL:nL + nb] = V0
+    m = np.full(N, mw * M0); m[nL:nL + nb] = mb * M0
+    F = np.where(np.arange(N) < nL + nb // 2, Fa, Fb)
+    return E, F, m, np.full(N, h)
+
+
+def _tsu_esaki_exact(V0, d, mw, mb, Fa, Fb):
+    """Tsu-Esaki current (A/m^2) through a rectangular barrier with the exact transmission (transfer matrix,
+    BenDaniel-Duke matching), energies below the top only."""
+    en = np.linspace(1e-6, V0 - 1e-4, 20000); dE = en[1] - en[0]
+    k = np.sqrt(2 * mw * M0 * en * Q) / HBAR
+    q = np.sqrt((2 * mb * M0 * (en - V0) * Q / HBAR ** 2).astype(complex))
+    r = (q / mb) / (k / mw)
+    M11 = np.cos(q * d) + 0.5j * (r + 1 / r) * np.sin(q * d)
+    Tr = 1 / np.abs(M11) ** 2
+    S = KT * (np.logaddexp(0, (Fa - en) / KT) - np.logaddexp(0, (Fb - en) / KT))
+    return -Q * mw * M0 / (2 * np.pi ** 2 * HBAR ** 3) * np.sum(Tr * S) * dE * Q * Q
+
+
+@pytest.mark.parametrize("V0,d,mw,mb", [(0.3, 3e-9, 0.067, 0.092), (0.3, 5e-9, 0.067, 0.092),
+                                        (1.0, 3e-9, 0.2, 0.3), (0.6, 2e-9, 0.2, 0.3)])
+def test_tunnel_current_matches_exact_transmission(V0, d, mw, mb):
+    """WKB with the abrupt-interface factor reproduces the exact (transfer-matrix) tunnelling current through a
+    rectangular barrier; plain WKB is 1.4-2.5x too low for the AlGaAs-like cases."""
+    E, F, m, h = _rect_barrier(V0, d, mw, mb, 0.05, 0.0)
+    ab = np.abs(np.diff(E)) > T.ABRUPT_KT * KT
+    Jf = T._tunnel(E, F, m, h, KT, +1, abrupt=ab)[0]
+    assert Jf[len(E) // 2] == pytest.approx(_tsu_esaki_exact(V0, d, mw, mb, 0.05, 0.0), rel=0.03)
+
+
+def _gaas_barrier(te, tn, d=5.0, x=0.4):
+    lay = lambda name, mat, x_, t, typ, N: {"kind": "layer", "name": name, "material": mat, "x": x_, "y": 0,
+                                           "thickness": t, "doping_type": typ, "doping": N}
+    dd = {"name": "barrier", "temperature": 300, "substrate": {"material": "GaAs", "x": 0, "y": 0},
+          "top_contact": {"type": "ohmic"}, "bottom_contact": {"type": "ohmic"},
+          "stack": [lay("n+", "GaAs", 0, 60, "n", 2e18), lay("b", "AlGaAs", x, d, "none", 0),
+                    lay("n+", "GaAs", 0, 60, "n", 2e18)],
+          "bias": {"thermionic": te, "tunnel": tn}}
+    st, phi = _setup(dd)
+    out, _ = T.sweep(st, phi, [0.05])
+    return out[0]["J"] * 1e-4
+
+
+def test_gaas_barrier_thermionic_plus_tunnelling_matches_quantum_current():
+    """n+ GaAs / 5 nm Al0.4GaAs / n+ GaAs at 0.05 V. The full quantum (Tsu-Esaki, exact transmission at all energies)
+    current through the converged band profile is 3.59e3 A/cm^2 (computed once with a transfer matrix). Thermionic
+    emission plus tunnelling gives 3.94e3; drift-diffusion alone 9.3e3 (too much current over the barrier)."""
+    J = _gaas_barrier(True, True)
+    assert J == pytest.approx(3.59e3, rel=0.15)
+    assert _gaas_barrier(False, False) > 2 * J
+
+
+def test_led_with_thermionic_and_tunnelling_reaches_high_bias():
+    d = _load("ingan_mqw_led_cplane"); d["bias"] = {"thermionic": True, "tunnel": True}
+    st, phi = _setup(d)
+    out, _ = T.sweep(st, phi, [3.0, 3.6])
+    o = out[-1]
+    assert 1e-4 * 1e4 < o["J"] < 1e-1 * 1e4          # 1e-4 .. 0.1 A/cm^2: polarization spikes limit injection
+    assert o["J_top"] == pytest.approx(o["J_bot"], rel=1e-3)
+
+
+def test_api_passes_barrier_model_toggles():
+    d = _load("gaas_algaas_heterojunction"); d["bias"] = {"thermionic": True, "tunnel": True}
+    api.bias_start(d)
+    dev = api._BIAS["dev"]
+    assert dev.tunnel and dev.te_n is not None
