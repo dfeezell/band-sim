@@ -239,7 +239,7 @@ def _recomb_d(cp, n, p, Fn, Fp, kT):
     return R, r_n, r_p, r_F, -r_F
 
 
-LM_LADDER = (0.0, 1e-13, 1e-11)   # Levenberg-Marquardt shifts tried in turn (Device.newton)
+LM_LADDER = (0.0, 1e-12, 1e-10, 1e-8)   # Levenberg-Marquardt shifts tried in turn (Device.newton)
 N_REL = 1e-20            # carriers below this fraction of their peak density count as absent (Device._newton)
 J_CONS = 1e-2           # A/m^2 (1e-6 A/cm^2): tolerated difference of the two contact currents
 J_CELL = 1e-6           # A/m^2 (1e-10 A/cm^2): tolerated current imbalance per cell (see Device.newton)
@@ -250,8 +250,9 @@ T_MIN = 1e-40            # transmissions below this are dropped
 ABRUPT_KT = 2.0          # kT: band step across one face above which it counts as abrupt (see _tunnel)
 BARRIER_MIN = 3.0        # kT: a tunnelling barrier must rise at least this far above the energy
 J_TUN_MIN = 1e-6         # A/m^2: tunnelling channels with smaller one-way currents are dropped
-J_TUN_REL = 1e-4         # ... and so are the weakest ones, up to this fraction of the device current in all (Device.newton)
-NOPAIR = (np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64), np.zeros(0), np.zeros(0))
+J_TUN_REL = 1e-2         # ... and so are the weakest ones, up to this fraction of the device current in all (Device.newton)
+NOPAIR = (np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64), np.zeros(0), np.zeros(0),
+          (np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64), np.zeros(0)), np.zeros(0), np.zeros(0))
 
 
 def _overlaps(key, ref, N):
@@ -334,13 +335,25 @@ def _tunnel(E, F, m, h, kT, sgn, chan=None, jdrop=0.0, abrupt=None):
     flat = depth.ravel()
     idx = np.empty(2 * len(ri), dtype=np.int64); idx[0::2] = ri * N + s0; idx[1::2] = ri * N + e1
     peak = np.maximum.reduceat(np.append(flat, 0.0), idx)[0::2]
-    side = np.maximum(sgn * E[s0 - 1], sgn * E[e1]) * sgn          # band edge at the end nearer the energy
+    # band edge at the end nearer the energy: at an abrupt interface the edge outside it; elsewhere the band crosses the
+    # energy inside the end cell, so the edge at the turning point is the energy itself (taking the cell's own edge
+    # would make the height jump whenever the turning point moves to the next cell)
+    ea = E[s0 - 1]; eb = E[e1]
+    if abrupt is not None:
+        ea = np.where(abrupt[s0 - 1], ea, en[ri]); eb = np.where(abrupt[e1 - 1], eb, en[ri])
+    else:
+        ea = eb = en[ri]
+    side = np.maximum(sgn * ea, sgn * eb) * sgn
     hgt = peak + sgn * (en[ri] - side)
-    ok = (hgt > BARRIER_MIN * kT) if chan is None else np.ones(len(ri), dtype=bool)
-    ri, s0, e1, key = ri[ok], s0[ok], e1[ok], key[ok]
+    ok = hgt > BARRIER_MIN * kT
+    ri, s0, e1, key, hgt = ri[ok], s0[ok], e1[ok], key[ok], hgt[ok]
     if not len(ri):
         return Jf, gf, none, NOPAIR
     Tr = np.exp(-2.0 * (K[ri, e1] - K[ri, s0]))
+    # fade channels in smoothly between BARRIER_MIN and 2 BARRIER_MIN kT of barrier height, so that no channel switches
+    # on or off with a jump in current as the bands move
+    u = np.clip(hgt / (BARRIER_MIN * kT) - 1.0, 0.0, 1.0)
+    Tr = Tr * u * u * (3.0 - 2.0 * u)
     if abrupt is not None:
         x = en[ri]
         for o, i in ((s0 - 1, s0), (e1, e1 - 1)):             # (outside allowed cell, first forbidden cell) per side
@@ -355,8 +368,20 @@ def _tunnel(E, F, m, h, kT, sgn, chan=None, jdrop=0.0, abrupt=None):
     ri, s0, e1, Tr, key = ri[keep], s0[keep], e1[keep], Tr[keep], key[keep]
     a, b = s0 - 1, e1
     x = en[ri]
+    # where the band crosses the energy inside a cell next to the barrier, the classical turning point lies between that
+    # cell and the next one out: the current is delivered to both, in proportion (wa at a, 1 - wa at a - 1), and the
+    # supply uses the quasi-Fermi level interpolated the same way. Without this the current jumps from one cell to the
+    # next as the band moves. At an abrupt interface the turning point is the interface itself (weight 1).
+    with np.errstate(divide="ignore", invalid="ignore"):
+        wa = np.clip(sgn * (x - E[a]) / (sgn * (E[a + 1] - E[a])), 0.0, 1.0)
+        wb = np.clip(sgn * (x - E[b]) / (sgn * (E[b - 1] - E[b])), 0.0, 1.0)
+    wa = np.where(np.isfinite(wa) & (a > 0), wa, 1.0); wb = np.where(np.isfinite(wb) & (b < N - 1), wb, 1.0)
+    if abrupt is not None:
+        wa = np.where(abrupt[a], 1.0, wa); wb = np.where(abrupt[b - 1], 1.0, wb)
+    a2 = np.maximum(a - 1, 0); b2 = np.minimum(b + 1, N - 1)
+    Fa = wa * F[a] + (1 - wa) * F[a2]; Fb = wb * F[b] + (1 - wb) * F[b2]
     kTJ = kT * Q
-    ua = sgn * (F[a] - x) / kT; ub = sgn * (F[b] - x) / kT
+    ua = sgn * (Fa - x) / kT; ub = sgn * (Fb - x) / kT
     Sa = kTJ * np.logaddexp(0.0, ua); Sb = kTJ * np.logaddexp(0.0, ub)
     pref = Q * m[a] / (2 * np.pi ** 2 * HBAR ** 3) * Tr * dE * Q
     # drop channels whose one-way currents are both negligible (carriers absent on both sides): they carry nothing
@@ -374,6 +399,7 @@ def _tunnel(E, F, m, h, kT, sgn, chan=None, jdrop=0.0, abrupt=None):
     if not big.any():
         return Jf, gf, none, NOPAIR
     a, b, pref, Sa, Sb, ua, ub, key = a[big], b[big], pref[big], Sa[big], Sb[big], ua[big], ub[big], key[big]
+    ri, wa, wb, a2, b2 = ri[big], wa[big], wb[big], a2[big], b2[big]
     # particle flux from a to b (per m^2 s, times q); electrons carry current against their motion
     j = -sgn * pref * (Sa - Sb)
     with np.errstate(over="ignore"):
@@ -382,7 +408,8 @@ def _tunnel(E, F, m, h, kT, sgn, chan=None, jdrop=0.0, abrupt=None):
     G = pref * Q * 0.5 * (fa + fb)
     # current through every face between a and b, and the series-distributed conductance
     acc = np.zeros(N); accg = np.zeros(N)
-    np.add.at(acc, a, j); np.add.at(acc, b, -j)
+    np.add.at(acc, a, wa * j); np.add.at(acc, a2, (1 - wa) * j)
+    np.add.at(acc, b, -wb * j); np.add.at(acc, b2, -(1 - wb) * j)
     M = (b - a).astype(float)
     np.add.at(accg, a, G * M); np.add.at(accg, b, -G * M)
     Jf = np.cumsum(acc)[:-1]; gf = np.cumsum(accg)[:-1]
@@ -392,7 +419,23 @@ def _tunnel(E, F, m, h, kT, sgn, chan=None, jdrop=0.0, abrupt=None):
     up, inv = np.unique(pk, return_inverse=True)
     dja = np.zeros(len(up)); djb = np.zeros(len(up))
     np.add.at(dja, inv, -pref * Q * fa); np.add.at(djb, inv, pref * Q * fb)
-    return Jf, gf, key, (up // N, up % N, dja, djb)
+    # the turning-point weights of each pair, averaged with the channels' conductances
+    swa = np.zeros(len(up)); swb = np.zeros(len(up))
+    np.add.at(swa, inv, pref * Q * fa * wa); np.add.at(swb, inv, pref * Q * fb * wb)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        wpa = np.where(dja != 0, swa / -dja, 1.0); wpb = np.where(djb != 0, swb / djb, 1.0)
+    # derivatives with respect to the potential inside each barrier: T = exp(-2 sum kappa_i h_i) with kappa_i =
+    # sqrt(2 m q depth_i)/hbar and depth_i = sgn (E_i - phi_i - energy), so d ln T / d phi_i = sgn kappa_i h_i / depth_i
+    # (the abrupt-interface factor's weak dependence is left out). Summed per pair and cell.
+    L = (b - a - 1).astype(np.int64)
+    ch = np.repeat(np.arange(len(a)), L)
+    cell = np.repeat(a + 1, L) + (np.arange(L.sum()) - np.repeat(np.cumsum(L) - L, L))
+    rr = ri[ch]
+    val = j[ch] * sgn * kap[rr, cell] / np.maximum(depth[rr, cell], 1e-4)
+    ck = inv[ch].astype(np.int64) * N + cell
+    uc, ic = np.unique(ck, return_inverse=True)
+    vv = np.zeros(len(uc)); np.add.at(vv, ic, val)
+    return Jf, gf, key, (up // N, up % N, dja, djb, (uc // N, uc % N, vv), wpa, wpb)
 
 
 # --------------------------------------------------------------------------- block tridiagonal solve
@@ -734,6 +777,9 @@ class Device:
         (LM_LADDER) if it fails."""
         if not self.robust:
             return self._newton_ch(z, V, tol, max_iter)
+        # the barrier models' Jacobian leaves out the dependence of the transmission on the potential inside each
+        # barrier, so Newton converges linearly there: allow more iterations
+        max_iter = 2 * max_iter
         its = 0
         for lm in LM_LADDER:
             self.lm = lm
@@ -801,29 +847,41 @@ class Device:
                 x = np.abs(sgn * (phi[t["h"]] + z[f, 1 + c] - t["E"]) / kT).max(axis=0)
                 g = (np.abs(te[key][1]) + np.abs(te[key][2])) * eps * (F + kT * (x + 1.0))
                 np.add.at(out[:, c], f, g); np.add.at(out[:, c], f + 1, g)
+        if self.tunnel:
+            # tunnelling one-way currents carry the same relative round-off (dj/dF ~ one-way current / kT)
+            for k, a, b, dja, djb, *_ in getattr(self, "tpairs", ()):
+                c = k - 1
+                F = np.maximum(np.abs(z[a, k]), np.abs(z[b, k]))
+                g = (np.abs(dja) + np.abs(djb)) * eps * (F + 30 * kT)
+                np.add.at(out[:, c], a, g); np.add.at(out[:, c], b, g)
         return out
 
     def _woodbury(self, A, B, C, s, x):
         """Add the tunnelling couplings (self.tpairs, rank one per barrier) to the solve of the scaled block-tridiagonal
         system T dz = r, whose solution x = T^-1 r is given: (T + U W^T)^-1 r = x - Y (I + W^T Y)^-1 W^T x, Y = T^-1 U.
         Each pair (a, b) of carrier k adds the column u = e(a,k) - e(b,k) (scaled by the row scales) and the row
-        w = dj/dF_a e(a,k) + dj/dF_b e(b,k)."""
-        cols = []
-        for k, a, b, dja, djb in self.tpairs:
-            for i in range(len(a)):
-                cols.append((k, a[i], b[i], dja[i], djb[i]))
-        r = len(cols)
+        w = dj/dF_a e(a,k) + dj/dF_b e(b,k) + sum_i dj/dphi_i e(i,0) over the cells i inside the barrier."""
+        r = sum(len(t[1]) for t in self.tpairs)
         if not r:
             return x
         N = B.shape[0]
-        U = np.zeros((N, 3, r))
-        for c, (k, a, b, _, _) in enumerate(cols):
-            U[a, k, c] += 1.0 / s[a, k]; U[b, k, c] -= 1.0 / s[b, k]
+        U = np.zeros((N, 3, r)); WF = []          # (column, cell, carrier, dja, djb)
+        Wphi = np.zeros((r, N))
+        c0 = 0
+        for k, a, b, dja, djb, (pid, cell, val), wa, wb in self.tpairs:
+            c = c0 + np.arange(len(a))
+            a2 = np.maximum(a - 1, 0); b2 = np.minimum(b + 1, N - 1)
+            np.add.at(U, (a, k, c), wa / s[a, k]); np.add.at(U, (a2, k, c), (1 - wa) / s[a2, k])
+            np.add.at(U, (b, k, c), -wb / s[b, k]); np.add.at(U, (b2, k, c), -(1 - wb) / s[b2, k])
+            WF.append((c, a, b, k, dja * wa, djb * wb))
+            WF.append((c, a2, b2, k, dja * (1 - wa), djb * (1 - wb)))
+            np.add.at(Wphi, (c0 + pid, cell), val)
+            c0 += len(a)
         Y = _block_cr(A, B, C, U)
-        Wy = np.empty((r, r)); Wx = np.empty(r)
-        for c, (k, a, b, da, db) in enumerate(cols):
-            Wy[c] = da * Y[a, k] + db * Y[b, k]
-            Wx[c] = da * x[a, k] + db * x[b, k]
+        Wy = Wphi @ Y[:, 0, :]; Wx = Wphi @ x[:, 0]
+        for c, a, b, k, da, db in WF:
+            Wy[c] += da[:, None] * Y[a, k] + db[:, None] * Y[b, k]
+            Wx[c] += da * x[a, k] + db * x[b, k]
         y = np.linalg.solve(np.eye(r) + Wy, Wx)
         return x - Y @ y
 
