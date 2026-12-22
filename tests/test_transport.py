@@ -177,7 +177,7 @@ def test_led_with_thermionic_and_tunnelling_reaches_high_bias():
     st, phi = _setup(d)
     out, _ = T.sweep(st, phi, [3.0, 3.6])
     o = out[-1]
-    assert 1e-4 * 1e4 < o["J"] < 1e-1 * 1e4          # 1e-4 .. 0.1 A/cm^2: polarization spikes limit injection
+    assert 1e-2 * 1e4 < o["J"] < 10 * 1e4            # ~1.3 A/cm^2 (100 ns SRH): polarization spikes still limit injection
     assert o["J_top"] == pytest.approx(o["J_bot"], rel=1e-3)
 
 

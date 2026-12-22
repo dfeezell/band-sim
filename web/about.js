@@ -185,7 +185,9 @@ supported under bias yet.</li>
 voltage stepped by at most 50 mV from the previous converged point.</li>
 <li><b>Parameters:</b> mobilities, lifetimes and B, C come from the layer material (typical room-temperature values; mobilities of
 alloys combined harmonically, the rest log-linearly in composition) and can be changed per layer in the layer editor under
-<i>Transport</i>. Mobilities are constant (no doping or field dependence yet).</li>
+<i>Transport</i>. Mobilities are constant (no doping or field dependence yet). The nitride SRH lifetime is 100 ns, the value
+Y.-R. Wu's group uses for blue InGaN LEDs (Ho et al., Phys. Rev. Applied 17, 014033, 2022); with 10 ns, SRH in the first
+well takes almost all the current and the c-plane LED passes 300–500× less current near 3.4 V.</li>
 <li><b>Check:</b> a GaAs pn diode reproduces the Shockley diffusion current plus the Sah–Noyce–Shockley depletion recombination
 current within 0.4–6 % from 0.2 to 1.0 V (ideality factor 2 → 1).</li>
 <li><b>Thermionic emission</b> (switch <i>Thermionic emission</i>, off by default): at each abrupt band offset the face current of
@@ -203,8 +205,10 @@ Checks: rectangular barriers within 2 % of the exact transfer-matrix current, tr
 tunneling (electrons through conduction-band barriers, holes through valence-band barriers): no band-to-band (Zener)
 tunneling yet, so tunnel junctions do not conduct.</li>
 <li><b>Nitride LEDs:</b> with thermionic emission the polarization spikes at each well/barrier interface hold back electrons
-and holes (about 0.1–0.3 eV of quasi-Fermi-level drop each), and the c-plane LED example passes only ~10⁻³ A/cm² at
-3.6 V. Tunneling through the thin spike tips helps, but a 1D model with full polarization keeps a high turn-on voltage, as
+and holes (about 0.1–0.3 eV of quasi-Fermi-level drop each). The c-plane LED example at 3.4 / 3.6 V passes 0.6 / 10 A/cm²
+with drift-diffusion only, 2×10⁻⁵ / 7×10⁻⁴ with thermionic emission only, and 0.11 / 1.3 with both switches. Drift-diffusion
+alone agrees with Wu's 1D-DDCC within a factor of 2. Tunneling through the thin spike tips helps (it is counted for any
+barrier height above the lower side of the barrier, so polarization-tilted barriers are not dropped), but a 1D model with full polarization keeps a high turn-on voltage, as
 2D simulations without V-pits also find for green LEDs (Ho et al., Phys. Rev. Applied 17, 014033, 2022); in real devices
 V-pits and indium fluctuations open lower-voltage paths (planned).</li>
 <li><b>Other limitations:</b> quantum states (Schrödinger) are not recomputed under bias; mobilities are constant.</li>

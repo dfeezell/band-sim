@@ -41,6 +41,7 @@ from .materials import INSULATORS
 
 # --------------------------------------------------------------------------- transport parameters
 # Low-field mobilities (cm^2/Vs, lightly doped, 300 K), SRH lifetimes (s), radiative B (cm^3/s), Auger C (cm^6/s).
+# Nitride SRH lifetime 100 ns (blue InGaN LEDs; Y.-R. Wu group, e.g. Ho et al., Phys. Rev. Applied 17, 014033 (2022)).
 # Typical literature values (Sze & Ng; Levinshtein et al.; Piprek, Nitride Semiconductor Devices) chosen as defaults;
 # every value can be overridden per layer (mu_n, mu_p, tau_n, tau_p, B, C in the layer).
 BINARY = {
@@ -53,9 +54,9 @@ BINARY = {
     "GaSb": dict(mu_n=3000, mu_p=1000, tau=1e-8, B=1e-10, C=1e-28),
     "AlSb": dict(mu_n=200, mu_p=400, tau=1e-8, B=1e-10, C=1e-28),
     "InSb": dict(mu_n=77000, mu_p=850, tau=1e-8, B=1e-10, C=1e-26),
-    "GaN": dict(mu_n=1000, mu_p=30, tau=1e-8, B=2e-11, C=1e-31),
-    "AlN": dict(mu_n=300, mu_p=14, tau=1e-8, B=2e-11, C=1e-31),
-    "InN": dict(mu_n=3000, mu_p=30, tau=1e-8, B=2e-11, C=1e-31),
+    "GaN": dict(mu_n=1000, mu_p=30, tau=1e-7, B=2e-11, C=1e-31),
+    "AlN": dict(mu_n=300, mu_p=14, tau=1e-7, B=2e-11, C=1e-31),
+    "InN": dict(mu_n=3000, mu_p=30, tau=1e-7, B=2e-11, C=1e-31),
     "Si": dict(mu_n=1400, mu_p=450, tau=1e-6, B=1.1e-14, C=3e-31),
     "Ge": dict(mu_n=3900, mu_p=1900, tau=1e-6, B=6.4e-14, C=1e-31),
 }
