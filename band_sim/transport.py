@@ -239,7 +239,9 @@ def _recomb_d(cp, n, p, Fn, Fp, kT):
     return R, r_n, r_p, r_F, -r_F
 
 
+LM_LADDER = (0.0, 1e-13, 1e-11)   # Levenberg-Marquardt shifts tried in turn (Device.newton)
 N_REL = 1e-20            # carriers below this fraction of their peak density count as absent (Device._newton)
+J_CONS = 1e-2           # A/m^2 (1e-6 A/cm^2): tolerated difference of the two contact currents
 J_CELL = 1e-6           # A/m^2 (1e-10 A/cm^2): tolerated current imbalance per cell (see Device.newton)
 
 # --------------------------------------------------------------------------- tunnelling (WKB, Tsu-Esaki)
@@ -493,6 +495,7 @@ class Device:
         self.jlast = 0.0
         # Newton safeguards for the barrier models (see _newton); plain drift-diffusion keeps its original iteration
         self.robust = self.tunnel or self.te_n is not None or self.te_p is not None
+        self.lm = 0.0
         if self.tunnel:
             kTJ = self.kT * Q
             iv = np.argmin(st["Ec"], axis=0); ih = np.argmax(st["Ev"], axis=0); c = np.arange(len(self.x))
@@ -727,6 +730,20 @@ class Device:
         return A, B, C
 
     def newton(self, z, V, tol=1e-9, max_iter=60):
+        """Newton solve at voltage V; with the barrier models, retried from the start state with stronger damping
+        (LM_LADDER) if it fails."""
+        if not self.robust:
+            return self._newton_ch(z, V, tol, max_iter)
+        its = 0
+        for lm in LM_LADDER:
+            self.lm = lm
+            zz, ok, it = self._newton_ch(z.copy(), V, tol, max_iter)
+            its += it
+            if ok:
+                return zz, True, its
+        return zz, False, its
+
+    def _newton_ch(self, z, V, tol=1e-9, max_iter=60):
         """Newton solve at voltage V. With tunnelling, the set of tunnelling channels is chosen at the start state and
         frozen for the solve; after convergence it is chosen again at the solution and, if it changed, the solve is
         repeated from there (at most 4 passes)."""
@@ -764,14 +781,14 @@ class Device:
     def _jnoise(self, z, parts):
         """Round-off floor of the continuity residuals (A/m^2 per cell, columns n and p). A majority-carrier face
         current is a tiny quasi-Fermi-level difference times a huge conductance, so double-precision storage of the
-        quasi-Fermi level (relative error 2.2e-16 of its value) limits how well it can balance."""
+        quasi-Fermi level (absolute error 2.2e-16 of its value) limits how well it can balance; at a thermionic face the
+        one-way fluxes carry the relative round-off of their exponents."""
         kT, eps = self.kT, 4 * np.finfo(float).eps
         out = np.zeros((len(z), 2))
         for c, (mu, dens) in enumerate(((self.mun_f, parts["n"]), (self.mup_f, parts["p"]))):
-            F = np.abs(z[:, 1 + c]) + kT
+            F = np.abs(z[:, 1 + c])
             g = Q * mu / self.dface * np.maximum(dens[:-1], dens[1:]) * eps * np.maximum(F[:-1], F[1:])
             out[:-1, c] += g; out[1:, c] += g
-        # thermionic faces: the conductance dJ/dF of the one-way fluxes, which can far exceed the net current
         if self.te_n is not None or self.te_p is not None:
             phi = z[:, 0]
             te = self._te(phi, z[:, 1], z[:, 2], deriv=True)
@@ -779,8 +796,10 @@ class Device:
                 if t is None:
                     continue
                 f = t["f"]
-                F = np.maximum(np.abs(z[f, 1 + c]), np.abs(z[f + 1, 1 + c])) + kT
-                g = (np.abs(te[key][1]) + np.abs(te[key][2])) * eps * F
+                F = np.maximum(np.abs(z[f, 1 + c]), np.abs(z[f + 1, 1 + c]))
+                sgn = 1.0 if c == 0 else -1.0
+                x = np.abs(sgn * (phi[t["h"]] + z[f, 1 + c] - t["E"]) / kT).max(axis=0)
+                g = (np.abs(te[key][1]) + np.abs(te[key][2])) * eps * (F + kT * (x + 1.0))
                 np.add.at(out[:, c], f, g); np.add.at(out[:, c], f + 1, g)
         return out
 
@@ -821,9 +840,17 @@ class Device:
             # that is absent can stay above the update tolerance while changing nothing physical.
             if it > 1 and self.robust and np.all(np.abs(R[:, 0]) < 1e-7 * s[:, 0]):
                 Jt = abs(terminal_current(parts, self.h))
-                if np.all(np.abs(R[:, 1:]) < 1e-6 * Jt + J_CELL + self._jnoise(z, parts)):
+                Jtop = parts["Jn"][0] + parts["Jp"][0]; Jbot = parts["Jn"][-1] + parts["Jp"][-1]
+                if (np.all(np.abs(R[:, 1:]) < 1e-6 * Jt + J_CELL + self._jnoise(z, parts))
+                        and abs(Jtop - Jbot) < 1e-3 * Jt + J_CONS):
                     return z, True, it
             A = A / s[:, :, None]; B = B / s[:, :, None]; C = C / s[:, :, None]
+            if self.robust and self.lm:
+                # Levenberg-Marquardt damping on the (scaled) continuity rows: two regions joined only by a barrier
+                # whose conductance is below the round-off floor of their own currents make the Jacobian nearly
+                # singular; the shift keeps the steps along those directions small (it does not change the solution)
+                for k in (1, 2):
+                    B[:, k, k] += np.where(B[:, k, k] < 0, -self.lm, self.lm)
             dz = _block_cr(A, B, C, -R / s)
             if self.tunnel:
                 dz = self._woodbury(A, B, C, s, dz)
@@ -858,7 +885,9 @@ class Device:
                 # them there stops the level of an absent carrier from running away in the first iterations
                 (_, FT), (_, FB) = self.contacts(V)
                 z[:, 1:] = np.clip(z[:, 1:], min(FT, FB) - kT, max(FT, FB) + kT)
-            if big < tol:
+            # with the barrier models only the residual test above counts (a damped step can be tiny far from the
+            # solution)
+            if big < tol and not self.robust:
                 return z, True, it
         return z, False, max_iter
 
