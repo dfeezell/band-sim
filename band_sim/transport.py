@@ -252,8 +252,10 @@ ABRUPT_KT = 2.0          # kT: band step across one face above which it counts a
 BARRIER_MIN = 3.0        # kT: a tunnelling barrier must rise at least this far above the energy
 J_TUN_MIN = 1e-6         # A/m^2: tunnelling channels with smaller one-way currents are dropped
 J_TUN_REL = 1e-2         # ... and so are the weakest ones, up to this fraction of the device current in all (Device.newton)
-NOPAIR = (np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64), np.zeros(0), np.zeros(0),
-          (np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64), np.zeros(0)), np.zeros(0), np.zeros(0))
+# index arrays are np.intp: in the browser (Pyodide, 32-bit WebAssembly) np.repeat, reduceat and take refuse int64 indices
+# with "Cannot cast array data from dtype('int64') to dtype('int32')"; int64 is kept only for the combined keys
+NOPAIR = (np.zeros(0, dtype=np.intp), np.zeros(0, dtype=np.intp), np.zeros(0), np.zeros(0),
+          (np.zeros(0, dtype=np.intp), np.zeros(0, dtype=np.intp), np.zeros(0)), np.zeros(0), np.zeros(0))
 
 
 def _overlaps(key, ref, N):
@@ -302,7 +304,7 @@ def _tunnel(E, F, m, h, kT, sgn, chan=None, jdrop=0.0, abrupt=None):
     """
     N = len(E)
     Jf = np.zeros(N - 1); gf = np.zeros(N - 1)
-    none = np.zeros(0, dtype=np.int64)
+    none = np.zeros(0, dtype=np.intp)
     lo, hi = float(np.min(E)), float(np.max(E))
     if hi - lo < 2 * kT:
         return Jf, gf, none, NOPAIR
@@ -334,7 +336,7 @@ def _tunnel(E, F, m, h, kT, sgn, chan=None, jdrop=0.0, abrupt=None):
     # of its two ends (shallow ripples are crossed by drift-diffusion already, and counting them twice would only
     # stiffen the system). Energies close to the top of a real barrier still count.
     flat = depth.ravel()
-    idx = np.empty(2 * len(ri), dtype=np.int64); idx[0::2] = ri * N + s0; idx[1::2] = ri * N + e1
+    idx = np.empty(2 * len(ri), dtype=np.intp); idx[0::2] = ri * N + s0; idx[1::2] = ri * N + e1
     peak = np.maximum.reduceat(np.append(flat, 0.0), idx)[0::2]
     # band edge at the lower of the two ends (an asymmetric barrier, such as a polarization-tilted AlGaN layer between a
     # depleted and an accumulated side, counts by its full height; fading by the height above the higher end cut the
@@ -430,7 +432,7 @@ def _tunnel(E, F, m, h, kT, sgn, chan=None, jdrop=0.0, abrupt=None):
     # derivatives with respect to the potential inside each barrier: T = exp(-2 sum kappa_i h_i) with kappa_i =
     # sqrt(2 m q depth_i)/hbar and depth_i = sgn (E_i - phi_i - energy), so d ln T / d phi_i = sgn kappa_i h_i / depth_i
     # (the abrupt-interface factor's weak dependence is left out). Summed per pair and cell.
-    L = (b - a - 1).astype(np.int64)
+    L = (b - a - 1).astype(np.intp)
     ch = np.repeat(np.arange(len(a)), L)
     cell = np.repeat(a + 1, L) + (np.arange(L.sum()) - np.repeat(np.cumsum(L) - L, L))
     rr = ri[ch]
@@ -438,7 +440,8 @@ def _tunnel(E, F, m, h, kT, sgn, chan=None, jdrop=0.0, abrupt=None):
     ck = inv[ch].astype(np.int64) * N + cell
     uc, ic = np.unique(ck, return_inverse=True)
     vv = np.zeros(len(uc)); np.add.at(vv, ic, val)
-    return Jf, gf, key, (up // N, up % N, dja, djb, (uc // N, uc % N, vv), wpa, wpb)
+    ix = lambda v: v.astype(np.intp)
+    return Jf, gf, key, (ix(up // N), ix(up % N), dja, djb, (ix(uc // N), ix(uc % N), vv), wpa, wpb)
 
 
 # --------------------------------------------------------------------------- block tridiagonal solve
