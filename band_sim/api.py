@@ -600,12 +600,39 @@ def bias_start(design):
                 Eg_min=min(egs), Eg_max=Eg)
 
 
+def _follow_current(dev, z, V0, V, grow=1.25, max_steps=300):
+    """Continue the I-V curve past a fold by stepping the current through the top contact (the voltage is then an
+    unknown) until the voltage passes V. Returns (z, voltage) or (None, None)."""
+    sgn = 1.0 if V > V0 else -1.0
+    J0 = dev._jtop(z[0], V0)
+    if not np.isfinite(J0) or abs(J0) < 1e-2:
+        return None, None
+    f = grow
+    try:
+        for _ in range(max_steps):
+            dev.jtarget = J0 * f
+            zn, ok, _ = dev.newton(z.copy(), V0)
+            if ok:
+                z, V0, J0 = zn, float(dev.V_cc), J0 * f
+                if (V0 - V) * sgn >= 0:
+                    return z, V0
+                f = min(f * 1.2, 2.0)
+            else:
+                f = 1.0 + (f - 1.0) * 0.5
+                if f < 1.0005:
+                    return None, None
+    finally:
+        dev.jtarget = None
+    return None, None
+
+
 def bias_point(V, max_step=0.05):
     """Ramp the stored run from its present voltage to V (steps <= max_step, halved on failure) and report it."""
     from . import transport as TR
     dev, z, V0 = _BIAS["dev"], _BIAS["z"], _BIAS["V"]
     V = float(V)
     step = max_step
+    cc_tried = False
     while abs(V - V0) > 1e-12:
         Vn = V0 + float(np.clip(V - V0, -step, step))
         zn, ok, _ = dev.newton(z.copy(), Vn)
@@ -615,8 +642,16 @@ def bias_point(V, max_step=0.05):
         else:
             step *= 0.5
             if step < 1e-4:
-                _BIAS.update(z=z, V=V0)
-                raise RuntimeError(f"drift-diffusion did not converge near {Vn:.3f} V")
+                # A fold of the I-V curve (the current rising without bound at a voltage, as when injected carriers
+                # screen the polarization fields and lower the barriers further): no solution exists just beyond it
+                # on the present branch. Follow the curve by controlling the current instead, until the voltage
+                # passes the target, then return to voltage control.
+                zc, Vc = None if cc_tried else _follow_current(dev, z, V0, V)
+                cc_tried = True
+                if zc is None:
+                    _BIAS.update(z=z, V=V0)
+                    raise RuntimeError(f"drift-diffusion did not converge near {Vn:.3f} V")
+                z, V0, step = zc, Vc, max_step
     _BIAS.update(z=z, V=V0)
     o = dev.outputs(z, V0)
     qcm = Q * 1e-4
