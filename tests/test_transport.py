@@ -186,3 +186,35 @@ def test_api_passes_barrier_model_toggles():
     api.bias_start(d)
     dev = api._BIAS["dev"]
     assert dev.tunnel and dev.te_n is not None
+
+
+# --------------------------------------------------------------------------- robustness (v0.3.21)
+def _sweep_api(name, bias, voltages):
+    from band_sim import api
+    d = _load(name); d["bias"] = bias
+    return api.bias(d, voltages)["J"]
+
+
+def test_nonpolar_led_both_switches_passes_3V():
+    # the tunnelling channels kept shifting between Newton iterates near 3.0 V and the solve cycled (v0.3.20)
+    J = _sweep_api("ingan_mqw_led_nonpolar", {"thermionic": True, "tunnel": True}, [2.5, 2.75, 3.0, 3.25])
+    assert all(np.isfinite(J)) and J[2] > 10 and J[3] > J[2]
+
+
+def test_cplane_led_followed_past_fold():
+    # injected carriers screen the polarization and the current runs away near 3.93 V (a fold of the I-V curve);
+    # current-controlled continuation follows it
+    J = _sweep_api("ingan_mqw_led_cplane", {}, [3.8, 3.9, 4.0])
+    assert J[0] < J[1] < J[2] and J[2] > 1e5
+
+
+def test_tunnel_junction_reverse_with_thermionic():
+    # the contact-current conservation test sat below the round-off of heavily doped contacts (v0.3.20)
+    J = _sweep_api("gan_tunnel_junction", {"thermionic": True}, [-1.5, -2.0, -2.5])
+    assert all(np.isfinite(J))
+
+
+def test_valley_missing_on_one_side_of_thermionic_face():
+    # a valley absent on one side gave NaN in the thermionic flux (Si/SiGe, v0.3.20)
+    J = _sweep_api("si_sige_strained_si_modfet", {"thermionic": True}, [0.1, 0.25])
+    assert all(np.isfinite(J))

@@ -15,7 +15,7 @@ from .materials import VACUUM_VM
 from .poisson import solve
 from . import quantum as QM
 
-VERSION = "0.3.20"
+VERSION = "0.3.21"
 
 
 def _clean(v):
@@ -600,7 +600,7 @@ def bias_start(design):
                 Eg_min=min(egs), Eg_max=Eg)
 
 
-def _follow_current(dev, z, V0, V, grow=1.25, max_steps=300):
+def _follow_current(dev, z, V0, V, grow=2.0, max_steps=200):
     """Continue the I-V curve past a fold by stepping the current through the top contact (the voltage is then an
     unknown) until the voltage passes V. Returns (z, voltage) or (None, None)."""
     sgn = 1.0 if V > V0 else -1.0
@@ -616,7 +616,7 @@ def _follow_current(dev, z, V0, V, grow=1.25, max_steps=300):
                 z, V0, J0 = zn, float(dev.V_cc), J0 * f
                 if (V0 - V) * sgn >= 0:
                     return z, V0
-                f = min(f * 1.2, 2.0)
+                f = min(f * 1.5, 10.0)
             else:
                 f = 1.0 + (f - 1.0) * 0.5
                 if f < 1.0005:
@@ -641,6 +641,14 @@ def bias_point(V, max_step=0.05):
             step = min(max_step, step * 1.5)
         else:
             step *= 0.5
+            if step < 4e-3 and not cc_tried and abs(dev._jtop(z[0], V0)) > 1e2:
+                # repeated failures at a voltage where current flows: most likely a fold (below); try following the
+                # current at once rather than halving the step further (each failed solve is costly)
+                zc, Vc = _follow_current(dev, z, V0, V)
+                cc_tried = True
+                if zc is not None:
+                    z, V0, step = zc, Vc, max_step
+                continue
             if step < 1e-4:
                 # A fold of the I-V curve (the current rising without bound at a voltage, as when injected carriers
                 # screen the polarization fields and lower the barriers further): no solution exists just beyond it

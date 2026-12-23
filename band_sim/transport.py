@@ -241,6 +241,7 @@ def _recomb_d(cp, n, p, Fn, Fp, kT):
 
 
 RESELECT_MAX = 2         # fresh channel selections per solve after the first (Device._newton_ch)
+TUN_RELAX = 0.5          # fraction of the change of each transmission taken per pass after the third (Device._freeze)
 OUTER_STRICT = 6         # tunnelling-geometry passes before the looser test below may end a solve (Device._newton_ch)
 TUN_TOL = 0.05           # ... then: largest cell imbalance with the new geometry, as a fraction of the device current
 TUN_JREL = 1e-3          # ... and change of the device current between passes, relative
@@ -640,7 +641,9 @@ class Device:
                 x1 = x0 + dx
                 f0, f1 = fd_half(x0), fd_half(x1)
                 eta = np.log(np.maximum(f1, 1e-300)) - x1 - (np.log(np.maximum(f0, 1e-300)) - x0)
-                J = sgn * Q * np.sum(t["vN"] * f0 * np.expm1(np.clip(dx + eta, -700, 700)), axis=0)
+                # a valley that is absent on a side (step edge at infinity, vN = 0) carries nothing (its eta is nan)
+                w = t["vN"] * f0
+                J = sgn * Q * np.sum(np.where(w > 0, w * np.expm1(np.clip(np.nan_to_num(dx + eta), -700, 700)), 0.0), axis=0)
                 if deriv:
                     g0 = Q * t["vN"] * fd_half_deriv(x0) / kT
                     g1 = Q * t["vN"] * fd_half_deriv(x1) / kT
@@ -932,8 +935,9 @@ class Device:
             if not ok:
                 self.geo = None
                 return z, False, its
-            # the same channels, with their geometry at the new solution (a continuous update)
-            self._freeze(z, keys)
+            # the same channels, with their geometry at the new solution (a continuous update); the keys follow the
+            # channels as their end cells move, so that a channel that drifts over a few passes is not lost
+            keys = self._freeze(z, keys, 1.0 if npass < 3 else TUN_RELAX)
             if not self._converged(z, V):
                 # The geometry is continuous in the unknowns but steep in places: where the band is nearly flat at
                 # a channel's energy, a tiny change of potential moves its classical turning point across a cell, and
@@ -961,14 +965,34 @@ class Device:
         self.geo = None
         return z, False, its
 
-    def _freeze(self, z, keys):
+    def _freeze(self, z, keys, relax=1.0):
         """Freeze the tunnelling geometry at the state z (Device.geo): of the channels keys (one array per carrier),
-        or of channels selected afresh if keys is None. Returns the channel keys."""
+        or of channels selected afresh if keys is None. With relax < 1, the prefactors (transmissions) and turning-
+        point weights of channels that were frozen before move only that fraction of the way (geometrically for the
+        prefactors) to their new values. Returns the channel keys."""
+        old = self.geo
         self.geo = None
         self.chan = keys
         tt = self._tunnel_all(z[:, 0], z[:, 1], z[:, 2])
         self.chan = None
-        self.geo = (tt[0][4], tt[1][4])
+        geo = [tt[0][4], tt[1][4]]
+        if relax < 1.0 and old is not None and keys is not None:
+            for c in (0, 1):
+                g, o = list(geo[c]), old[c]
+                if not len(g[0]) or not len(o[0]):
+                    continue
+                # match channels by energy and end cells within one cell (their keys move as the ends move)
+                ko = {}
+                g[7] = g[7].copy()
+                for i, (e, a, b) in enumerate(zip(o[6], o[0], o[1])):
+                    ko.setdefault(round(float(e) * 1e6), []).append((int(a), int(b), i))
+                for j, (e, a, b) in enumerate(zip(g[6], g[0], g[1])):
+                    for a0, b0, i in ko.get(round(float(e) * 1e6), ()):
+                        if abs(a0 - a) <= 1 and abs(b0 - b) <= 1:
+                            g[7][j] = o[7][i] ** (1 - relax) * g[7][j] ** relax if o[7][i] > 0 and g[7][j] > 0 else g[7][j]
+                            break
+                geo[c] = tuple(g)
+        self.geo = tuple(geo)
         return (tt[0][2], tt[1][2])
 
     def _converged(self, z, V, rel=None):
@@ -1053,7 +1077,10 @@ class Device:
         for c, a, b, k, da, db in WF:
             Wy[c] += da[:, None] * Y[a, k] + db[:, None] * Y[b, k]
             Wx[c] += da * x[a, k] + db * x[b, k]
-        y = np.linalg.solve(np.eye(r) + Wy, Wx)
+        try:
+            y = np.linalg.solve(np.eye(r) + Wy, Wx)
+        except np.linalg.LinAlgError:
+            return np.full_like(x, np.nan)          # the caller treats a non-finite step as a failed solve
         return x - Y @ y
 
     def _jtop(self, z0, V):
@@ -1067,6 +1094,14 @@ class Device:
                 + _jp(kT, dT, self.cp["mu_p"][0], cT[1], c[1], np.array([FT]), np.array([z0[2]]))[0])
 
     def _newton(self, z, V, tol=1e-9, max_iter=60):
+        """Newton solve at voltage V (Device._newton_core); a singular linear system counts as a failed solve."""
+        try:
+            return self._newton_core(z, V, tol, max_iter)
+        except np.linalg.LinAlgError:
+            self.V_cc = V
+            return z, False, 1
+
+    def _newton_core(self, z, V, tol=1e-9, max_iter=60):
         """Newton solve at voltage V. With self.jtarget set (current control), V is an unknown too, fixed by the
         current through the top contact; the final voltage is left in self.V_cc."""
         kT = self.kT

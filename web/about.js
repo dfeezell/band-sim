@@ -211,7 +211,16 @@ alone agrees with Wu's 1D-DDCC within a factor of 2. Tunneling through the thin 
 barrier height above the lower side of the barrier, so polarization-tilted barriers are not dropped), but a 1D model with full polarization keeps a high turn-on voltage, as
 2D simulations without V-pits also find for green LEDs (Ho et al., Phys. Rev. Applied 17, 014033, 2022); in real devices
 V-pits and indium fluctuations open lower-voltage paths (planned).</li>
-<li><b>Other limitations:</b> quantum states (Schrödinger) are not recomputed under bias; mobilities are constant.</li>
+<li><b>Solver:</b> each voltage is reached in steps of at most 50 mV, halved on failure. With tunneling, each solve
+first freezes the tunneling paths (which energies tunnel through which barriers, their turning points and
+transmissions) and updates them between Newton passes, half-way per pass after the third, which converges where paths
+that follow every iterate made Newton cycle. Where the I–V curve folds (in nitride LEDs the injected carriers screen the
+polarization fields and the current runs away at a nearly fixed voltage, typically above 10³ A/cm² with no series
+resistance in the model), the curve is followed by stepping the current instead of the voltage. Known limits: the
+InAs/GaSb superlattice example stops near 0 V in some modes, and the semipolar LED with both barrier switches is slow
+above a few hundred A/cm².</li>
+<li><b>Other limitations:</b> quantum states (Schrödinger) are not recomputed under bias; mobilities are constant; no
+series or contact resistance.</li>
 </ul>
 <h3>Fixed sheet charges</h3>
 <p>Each layer can carry a fixed sheet charge on its top face (in q·cm⁻²), for oxide fixed charge Q<sub>f</sub>, interface donors on
