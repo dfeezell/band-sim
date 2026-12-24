@@ -644,6 +644,11 @@ def _follow_current(dev, z, V0, V, grow=2.0, max_steps=200):
     return None, None
 
 
+# after a failed voltage step, current-controlled continuation is tried once the step has been halved below this (V),
+# where current flows: folds of the I-V curve are the usual cause of repeated failures there
+CC_EARLY_STEP = 4e-3
+
+
 def bias_point(V, max_step=0.05):
     """Ramp the stored run from its present voltage to V (steps <= max_step, halved on failure) and report it."""
     from . import transport as TR
@@ -659,7 +664,7 @@ def bias_point(V, max_step=0.05):
             step = min(max_step, step * 1.5)
         else:
             step *= 0.5
-            if step < 4e-3 and not cc_tried and abs(dev._jtop(z[0], V0)) > 1e2:
+            if step < CC_EARLY_STEP and not cc_tried and abs(dev._jtop(z[0], V0)) > 1e2:
                 # repeated failures at a voltage where current flows: most likely a fold (below); try following the
                 # current at once rather than halving the step further (each failed solve is costly)
                 zc, Vc = _follow_current(dev, z, V0, V)
@@ -672,7 +677,7 @@ def bias_point(V, max_step=0.05):
                 # screen the polarization fields and lower the barriers further): no solution exists just beyond it
                 # on the present branch. Follow the curve by controlling the current instead, until the voltage
                 # passes the target, then return to voltage control.
-                zc, Vc = None if cc_tried else _follow_current(dev, z, V0, V)
+                zc, Vc = (None, None) if cc_tried else _follow_current(dev, z, V0, V)
                 cc_tried = True
                 if zc is None:
                     _BIAS.update(z=z, V=V0)

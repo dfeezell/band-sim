@@ -263,3 +263,36 @@ def test_interface_tunnelling_warns_for_thin_barriers():
     assert api.bias_start(d)["notes"]
     d["stack"][1]["thickness"] = 8
     assert not api.bias_start(d)["notes"]
+
+
+# --------------------------------------------------------------------------- full-model speed (v0.3.23)
+def test_full_tunnelling_current_is_continuous_in_the_potential():
+    # where a channel's turning point met an abrupt interface, the matching factor and the end-cell weight jumped
+    # as the outside cell turned forbidden (one channel's current changed 150x for a 25 uV change of potential),
+    # and Newton's outer passes could not settle (v0.3.22)
+    d = _load("ingan_mqw_led_cplane"); d["bias"] = {"thermionic": True, "tunnel": True}
+    from band_sim import api
+    api.bias_start(d); api.bias_point(3.0)
+    dev = api._BIAS["dev"]; z = api._BIAS["z"]
+    dev.geo = dev.chan = None; dev.jdrop = 0.0
+    rng = np.random.default_rng(0)
+    dphi = rng.standard_normal(len(z)) * 1e-3
+    rows = []
+    for t in np.linspace(0.0, 1.0, 41):
+        zz = z.copy(); zz[:, 0] += t * dphi
+        tn, tp = dev._tunnel_all(zz[:, 0], zz[:, 1], zz[:, 2])
+        rows.append(tn[0])
+    A = np.array(rows)
+    step = np.max(np.abs(np.diff(A, axis=0))) / np.max(np.abs(A))
+    assert step < 3e-3                                  # was 7e-3 (a jump); smooth slopes stay below ~1e-3
+
+
+def test_full_tunnelling_semipolar_led_fast_and_unchanged():
+    # the 3.0 -> 3.25 V step took 155 s (v0.3.22); started from the interface model's solution it takes a few s,
+    # with the full model's own current (29.8 and ~490 A/cm^2 before)
+    import time
+    t = time.time()
+    J = _sweep_api("ingan_mqw_led_semipolar", {"thermionic": True, "tunnel": True}, [2.75, 3.0, 3.25])
+    assert time.time() - t < 120
+    assert J[1] == pytest.approx(29.8, rel=0.02)
+    assert J[2] == pytest.approx(490, rel=0.06)
