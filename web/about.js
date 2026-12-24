@@ -225,7 +225,12 @@ first freezes the tunneling paths (which energies tunnel through which barriers,
 transmissions) and updates them between Newton passes, half-way per pass after the third, which converges where paths
 that follow every iterate made Newton cycle. Where the I–V curve folds (in nitride LEDs the injected carriers screen the
 polarization fields and the current runs away at a nearly fixed voltage, typically above 10³ A/cm² with no series
-resistance in the model), the curve is followed by stepping the current instead of the voltage. Known limits: the
+resistance in the model), the curve is followed by stepping the current instead of the voltage. With both barrier
+switches and full tunneling, each solve starts from the interface model's solution at the same voltage when the previous
+state is not close enough, and the solver that worked at the last voltage is tried first; the result is still the full
+model's, to its own convergence test (semipolar LED: 3.0→3.25 V in 3–7 s instead of 155 s). At an abrupt interface the
+matching factor and the turning-point cell now change continuously as the carrier's kinetic energy in the outside cell
+goes to zero (they jumped before, which kept Newton from settling). Known limits: the
 InAs/GaSb superlattice example stops near 0 V in some modes, and the semipolar LED with both barrier switches and full
 tunneling is slow above a few hundred A/cm² (interface tunneling is fast there).</li>
 <li><b>Other limitations:</b> quantum states (Schrödinger) are not recomputed under bias; mobilities are constant; no

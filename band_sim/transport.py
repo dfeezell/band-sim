@@ -258,6 +258,7 @@ J_CELL = 1e-6           # A/m^2 (1e-10 A/cm^2): tolerated current imbalance per 
 T_MAX_NM = 15.0          # barriers thicker than this are not tunnelled through
 T_MIN = 1e-40            # transmissions below this are dropped
 TFE_LEN = 30e-9         # m: barrier length searched for the thermionic-field-emission factor (longer: opaque)
+ORDER_LAST = True       # Device.newton: the solver that worked at the previous voltage goes first
 TFE_PREDICT = True      # full tunnelling with thermionic faces: start each solve from the interface model's solution
 TFE_NE = 64             # energies in its integral
 ABRUPT_KT = 2.0          # kT: band step across one face above which it counts as abrupt (see _tunnel)
@@ -945,7 +946,7 @@ class Device:
         attempts = [(solvers[0], False, None), (solvers[0], True, (0.0,))] + [(sv, p, l) for sv, p, l in ((solvers[-1], False, None), (solvers[-1], True, (0.0,))) if len(solvers) > 1]
         starts = [(z, V)]
         tried = None
-        if self.tunnel and self.tfe_pred and self.last_ok is not None and self.last_ok[1] == 0:
+        if self.tunnel and self.tfe_pred and ORDER_LAST and self.last_ok is not None and self.last_ok[1] == 0:
             # the previous voltage converged from its own start state: try that first, and compute the predictor
             # only if it fails (the predictor costs more than it saves where the full model converges anyway, as in
             # the InAs/GaSb superlattice)
@@ -975,7 +976,7 @@ class Device:
         # decide which one works, and they change little from one voltage step to the next
         # (start state index, attempt); the predictor's start state first for the frozen solve (where it helps most)
         plan = [(k, a) for a in attempts for k in ((1, 0) if a[0] == self._newton_ch else (0, 1)) if k < len(starts)]
-        if self.last_ok is not None:
+        if self.last_ok is not None and ORDER_LAST:
             plan.sort(key=lambda sa: ((sa[1][:2], sa[0]) != self.last_ok))
         zz = z
         for k0, (solve, pin, ladder) in plan:
