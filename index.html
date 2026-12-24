@@ -8,7 +8,7 @@
 <meta name="description" content="Browser-based 1D semiconductor band diagram simulator: heterostructures, pn junctions, quantum wells, III-nitride polarization at any orientation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="web/app.css?v=0.3.21">
+<link rel="stylesheet" href="web/app.css?v=0.3.22">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 </head>
@@ -186,6 +186,7 @@
       <div class="plot-opts">
         <label title="Carriers crossing an abrupt band offset (heterointerface) by thermionic emission over it (Richardson current of each valley) instead of drift-diffusion through the step"><input type="checkbox" id="bi-te"> Thermionic emission</label>
         <label title="Electrons and holes tunnelling through barriers up to 15 nm thick (WKB transmission with the abrupt-interface correction, Tsu–Esaki current), added to drift-diffusion. Intraband only: no band-to-band tunnelling yet."><input type="checkbox" id="bi-tun"> Tunnelling</label>
+        <select id="bi-tunm" title="Along every path: WKB through the actual potential along every tunnelling path (general: thin barriers, double barriers; slow at high current in nitride LEDs). At interfaces: the thermionic flux at each heterointerface times 1 + δ, with δ from WKB through the spike next to it (thermionic-field emission, as in commercial codes; fast; turns thermionic emission on at the interfaces; misses tunnelling through whole barriers under 5 nm)."><option value="full">along every path</option><option value="interface">at interfaces (fast)</option></select>
         <label><input type="checkbox" id="bi-log" checked> log |J|</label>
         <label title="Current carried by each recombination process: q times the rate integrated over the structure"><input type="checkbox" id="bi-parts" checked> Recombination parts</label>
         <span class="hint">Click a point on the I–V curve to show its band diagram and carriers.</span>
@@ -197,9 +198,9 @@
         <div class="card"><div class="card-head"><h4>Transport parameters</h4></div><div id="bi-params" class="table-wrap"></div></div>
       </div>
       <p class="note">Drift-diffusion with Fermi-Dirac carriers, Scharfetter–Gummel currents and SRH, radiative and Auger recombination (step 3a).
-        Energies are relative to the grounded bottom contact. Not yet included: thermionic emission and tunnelling at heterobarriers (an abrupt
-        barrier is treated as a steep drift-diffusion step, which overestimates the turn-on voltage of nitride LEDs), Schrödinger states under bias,
-        field-dependent mobility, gate (MOS) contacts.</p>
+        Energies are relative to the grounded bottom contact. Thermionic emission and tunnelling at heterobarriers are optional (switches above).
+        Not yet included: band-to-band tunnelling, Schrödinger states under bias, field-dependent mobility, series and contact resistance,
+        gate (MOS) contacts.</p>
     </div>
 
     <div class="tab" id="tab-layers">
@@ -224,11 +225,11 @@
 <div class="loading" id="loading"><div class="spinner"></div><div id="loading-msg">Loading the Python engine (about 10 s the first time)…</div></div>
 <div class="toast" id="toast"></div>
 
-<script src="web/about.js?v=0.3.21"></script>
-<script src="web/stackviz.js?v=0.3.21"></script>
-<script src="web/editor.js?v=0.3.21"></script>
-<script src="web/sweep.js?v=0.3.21"></script>
-<script src="web/bias.js?v=0.3.21"></script>
-<script src="web/app.js?v=0.3.21"></script>
+<script src="web/about.js?v=0.3.22"></script>
+<script src="web/stackviz.js?v=0.3.22"></script>
+<script src="web/editor.js?v=0.3.22"></script>
+<script src="web/sweep.js?v=0.3.22"></script>
+<script src="web/bias.js?v=0.3.22"></script>
+<script src="web/app.js?v=0.3.22"></script>
 </body>
 </html>

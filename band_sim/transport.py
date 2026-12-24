@@ -256,6 +256,8 @@ J_CELL = 1e-6           # A/m^2 (1e-10 A/cm^2): tolerated current imbalance per 
 # --------------------------------------------------------------------------- tunnelling (WKB, Tsu-Esaki)
 T_MAX_NM = 15.0          # barriers thicker than this are not tunnelled through
 T_MIN = 1e-40            # transmissions below this are dropped
+TFE_LEN = 30e-9         # m: barrier length searched for the thermionic-field-emission factor (longer: opaque)
+TFE_NE = 64             # energies in its integral
 ABRUPT_KT = 2.0          # kT: band step across one face above which it counts as abrupt (see _tunnel)
 BARRIER_MIN = 3.0        # kT: a tunnelling barrier must rise at least this far above the energy
 J_TUN_MIN = 1e-6         # A/m^2: tunnelling channels with smaller one-way currents are dropped
@@ -571,8 +573,12 @@ class Device:
         self.mun_f = self.dface / (0.5 * self.h[:-1] / mu["mu_n"][:-1] + 0.5 * self.h[1:] / mu["mu_n"][1:])
         self.mup_f = self.dface / (0.5 * self.h[:-1] / mu["mu_p"][:-1] + 0.5 * self.h[1:] / mu["mu_p"][1:])
         self.V = 0.0
+        bo = d.get("bias") or {}
+        # tunnelling model: "full" (nonlocal WKB along every path, _tunnel) or "interface" (thermionic-field emission:
+        # the thermionic flux at each heterointerface times 1 + delta, _tfe_delta), which implies thermionic faces
+        self.tfe = bool(bo.get("tunnel", False)) and bo.get("tunnel_model", "full") == "interface"
         self._setup_te()
-        self.tunnel = bool((d.get("bias") or {}).get("tunnel", False))
+        self.tunnel = bool(bo.get("tunnel", False)) and not self.tfe
         self.chan = None
         self.geo = None
         self.jdrop = 0.0
@@ -601,7 +607,7 @@ class Device:
         side (no intervalley transfer at the interface)."""
         st = self.st
         self.te_n = self.te_p = None
-        if not (st["design"].get("bias") or {}).get("thermionic", False):
+        if not ((st["design"].get("bias") or {}).get("thermionic", False) or self.tfe):
             return
         lay = st["layer"]
         f = np.nonzero(lay[:-1] != lay[1:])[0]
@@ -624,6 +630,73 @@ class Device:
         sel = np.abs(np.diff(evm)[f]) > 1e-3
         if sel.any():
             self.te_p = pack(f[sel], st["Ev"], st["Nv"], -1.0)
+        if self.tfe:
+            for t, E, N, sgn in ((self.te_n, ecm, st["Nc"], 1.0), (self.te_p, evm, st["Nv"], -1.0)):
+                if t is not None:
+                    self._setup_tfe(t, E, N, sgn)
+
+    def _setup_tfe(self, t, E, N, sgn):
+        """Static data of the thermionic-field-emission factor at the faces of t: per face the cells of the barrier
+        side, from the face outward (TFE_LEN at most), and the tunnelling mass of the extremal band there."""
+        st = self.st
+        f = t["f"]
+        W0 = sgn * E                                                     # barrier height for the carrier (eV)
+        up = W0[f + 1] > W0[f]                                           # barrier on the right of the face
+        hb = np.where(up, f + 1, f); d = np.where(up, 1, -1); e = np.where(up, f, f + 1)
+        n = len(self.x)
+        nmax = 1
+        while True:                                                      # cells within TFE_LEN of every face
+            k = hb[:, None] + d[:, None] * np.arange(nmax)[None, :]
+            if nmax > n or (np.abs(self.x[np.clip(k[:, -1], 0, n - 1)] - self.x[hb]) >= TFE_LEN).all() and nmax > 1:
+                break
+            nmax += 8
+        k = hb[:, None] + d[:, None] * np.arange(nmax)[None, :]
+        ok = (k >= 0) & (k < n)
+        kc = np.clip(k, 0, n - 1)
+        ok &= np.abs(self.x[kc] - self.x[hb][:, None]) <= TFE_LEN
+        kTJ = self.kT * Q
+        c = np.arange(n)
+        iv = np.argmin(st["Ec"], axis=0) if sgn > 0 else np.argmax(st["Ev"], axis=0)
+        m = (N[iv, c] / 2.0) ** (2.0 / 3.0) * H ** 2 / (2 * np.pi * kTJ)
+        # segment lengths: face -> centre of hb, then centre to centre (m)
+        seg = np.zeros(k.shape)
+        seg[:, 0] = 0.5 * self.h[hb]
+        seg[:, 1:] = np.abs(self.x[kc[:, 1:]] - self.x[kc[:, :-1]])
+        t["tfe"] = dict(k=kc, ok=ok, seg=seg, e=e, hb=hb, m=m[kc], sgn=sgn, W0=W0)
+
+    def _tfe_delta(self, t, phi):
+        """delta of the thermionic-field-emission factor 1 + delta at each face of t (K. Yang, J. R. East and G. I.
+        Haddad, Solid-State Electron. 36, 321 (1993)): carriers below the barrier top that tunnel through the barrier
+        next to the face, from the emitting side's band edge up to the top,
+          delta = (1/kT) int exp((W_top - W)/kT) T(W) dW,  T = exp(-2 int kappa dx),  kappa = sqrt(2 m (W(x) - W))/hbar,
+        with the WKB integral along the actual potential from the face into the barrier until W(x) falls below W
+        (barriers longer than TFE_LEN count as opaque)."""
+        g = t["tfe"]; sgn = g["sgn"]; kT = self.kT
+        Wc = g["W0"] - sgn * phi                                        # band seen by the carrier, eV (W0 = sgn E)
+        U = Wc[g["k"]]                                                  # faces x cells
+        top = U[:, 0]
+        bot = Wc[g["e"]]
+        span = np.maximum(top - bot, 0.0)
+        u = (np.arange(TFE_NE) + 0.5) / TFE_NE                          # midpoints in (0, 1)
+        Ew = top[:, None] - span[:, None] * u[None, :]                  # faces x energies
+        dep = U[:, :, None] - Ew[:, None, :]                            # faces x cells x energies
+        kap = np.sqrt(2.0 * g["m"][:, :, None] * np.maximum(dep, 0.0) * Q) / HBAR
+        inside = np.cumprod((dep > 0) & g["ok"][:, :, None], axis=1).astype(bool)
+        # face -> centre of hb: kappa grows from 0 at the face (W(face) ~ top) to kappa_hb: about 2/3 kappa_hb
+        I = (2.0 / 3.0) * kap[:, 0, :] * g["seg"][:, 0, None] * inside[:, 0, :]
+        # centre to centre inside the barrier: trapezoid
+        both = inside[:, 1:, :]
+        I = I + np.sum(0.5 * (kap[:, :-1, :] + kap[:, 1:, :]) * g["seg"][:, 1:, None] * both, axis=1)
+        # last segment, up to the turning point between the last cell inside and the first one outside
+        last = inside[:, :-1, :] & ~inside[:, 1:, :] & g["ok"][:, 1:, None]
+        dU = dep[:, :-1, :] - dep[:, 1:, :]
+        frac = np.where(last & (dU > 0), dep[:, :-1, :] / np.where(dU > 0, dU, 1.0), 0.0)
+        I = I + np.sum((2.0 / 3.0) * kap[:, :-1, :] * frac * g["seg"][:, 1:, None], axis=1)
+        # still inside at the window's end: opaque
+        through = ~inside[np.arange(len(top)), np.maximum(g["ok"].sum(axis=1) - 1, 0), :]
+        lg = (span[:, None] * u[None, :]) / kT - 2.0 * I
+        Tw = np.where(through, np.exp(np.minimum(lg, 700.0)), 0.0)
+        return Tw.sum(axis=1) * (span / TFE_NE) / kT
 
     def _te(self, phi, Fn, Fp, deriv=False):
         """Thermionic face currents (A/m^2) and derivatives: electrons w.r.t. (Fn_a, Fn_b, phi_h), holes (Fp_a, Fp_b,
@@ -642,11 +715,13 @@ class Device:
                 f0, f1 = fd_half(x0), fd_half(x1)
                 eta = np.log(np.maximum(f1, 1e-300)) - x1 - (np.log(np.maximum(f0, 1e-300)) - x0)
                 # a valley that is absent on a side (step edge at infinity, vN = 0) carries nothing (its eta is nan)
+                gt = 1.0 + self._tfe_delta(t, phi) if "tfe" in t else 1.0     # thermionic-field emission
                 w = t["vN"] * f0
-                J = sgn * Q * np.sum(np.where(w > 0, w * np.expm1(np.clip(np.nan_to_num(dx + eta), -700, 700)), 0.0), axis=0)
+                J = gt * sgn * Q * np.sum(np.where(w > 0, w * np.expm1(np.clip(np.nan_to_num(dx + eta), -700, 700)), 0.0), axis=0)
                 if deriv:
-                    g0 = Q * t["vN"] * fd_half_deriv(x0) / kT
-                    g1 = Q * t["vN"] * fd_half_deriv(x1) / kT
+                    # the dependence of 1 + delta on the potential is left out of the Jacobian (the residual has it)
+                    g0 = gt * Q * t["vN"] * fd_half_deriv(x0) / kT
+                    g1 = gt * Q * t["vN"] * fd_half_deriv(x1) / kT
                     out[key] = (J, -g0.sum(axis=0), g1.sum(axis=0), g1 - g0)          # d/dphi per valley
                 else:
                     out[key] = J

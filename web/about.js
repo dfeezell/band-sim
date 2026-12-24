@@ -204,6 +204,15 @@ Checks: rectangular barriers within 2 % of the exact transfer-matrix current, tr
 2–9 %, and the GaAs/AlGaAs barrier above within 10 % of the full quantum current with both switches on. Only intraband
 tunneling (electrons through conduction-band barriers, holes through valence-band barriers): no band-to-band (Zener)
 tunneling yet, so tunnel junctions do not conduct.</li>
+<li><b>Interface tunneling</b> (Tunneling menu: <i>at interfaces (fast)</i>): the local thermionic-field-emission model
+used by commercial device simulators (K. Yang, J. R. East and G. I. Haddad, Solid-State Electron. 36, 321, 1993). At each
+heterointerface the thermionic flux is multiplied by 1 + δ, δ = (1/kT)∫exp((E<sub>top</sub>−E)/kT) T(E) dE from the
+emitting side's band edge to the barrier top, with the plain WKB transmission T through the actual potential next to the
+interface (up to 30 nm). It turns thermionic emission on at the interfaces. Being local, it converges in a few Newton steps:
+the LED examples sweep 0–4 V in 5–30 s instead of up to many minutes. Against the full model on the LED examples it gives
+the same current for the m-plane LED (within 9 %) and 0.24–0.65× for the c-plane and semipolar LEDs. Against the exact
+quantum current: 5–10 nm AlGaAs barriers 1.7–2.2×; it misses tunneling through a whole thin barrier (0.03× for 3 nm
+Al<sub>0.2</sub>GaN in GaN), so the app warns for barriers under 5 nm, where the full model should be used.</li>
 <li><b>Nitride LEDs:</b> with thermionic emission the polarization spikes at each well/barrier interface hold back electrons
 and holes (about 0.1–0.3 eV of quasi-Fermi-level drop each). The c-plane LED example at 3.4 / 3.6 V passes 0.6 / 10 A/cm²
 with drift-diffusion only, 2×10⁻⁵ / 7×10⁻⁴ with thermionic emission only, and 0.11 / 1.3 with both switches. Drift-diffusion
@@ -217,8 +226,8 @@ transmissions) and updates them between Newton passes, half-way per pass after t
 that follow every iterate made Newton cycle. Where the I–V curve folds (in nitride LEDs the injected carriers screen the
 polarization fields and the current runs away at a nearly fixed voltage, typically above 10³ A/cm² with no series
 resistance in the model), the curve is followed by stepping the current instead of the voltage. Known limits: the
-InAs/GaSb superlattice example stops near 0 V in some modes, and the semipolar LED with both barrier switches is slow
-above a few hundred A/cm².</li>
+InAs/GaSb superlattice example stops near 0 V in some modes, and the semipolar LED with both barrier switches and full
+tunneling is slow above a few hundred A/cm² (interface tunneling is fast there).</li>
 <li><b>Other limitations:</b> quantum states (Schrödinger) are not recomputed under bias; mobilities are constant; no
 series or contact resistance.</li>
 </ul>

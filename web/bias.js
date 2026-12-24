@@ -35,6 +35,7 @@ async function biRun() {
     $("#bi-status").textContent = "Solving zero bias…";
     await new Promise((r) => setTimeout(r, 0));
     BI.info = call("bias_begin", JSON.stringify(S.design));
+    (BI.info.notes || []).forEach((m) => toast(m, true));
     BI.pts = []; BI.sel = -1;
     biTable();
     // ramp from 0 V to the first voltage without recording, then sweep

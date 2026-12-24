@@ -247,6 +247,7 @@ function initToolbar() {
   const bOf = () => (S.design.bias = Object.assign({ thermionic: false, tunnel: false }, S.design.bias || {}));
   g("#bi-te", (el) => (bOf().thermionic = el.checked));
   g("#bi-tun", (el) => (bOf().tunnel = el.checked));
+  g("#bi-tunm", (el) => (bOf().tunnel_model = el.value));
   g("#g-q-x0", (el) => (qOf().x0 = Math.max(0, +el.value || 0)));
   g("#g-q-x1", (el) => (qOf().x1 = Math.max(0, +el.value || 0)));
   $("#design-name").addEventListener("blur", () => { const n = $("#design-name").textContent.trim() || "Untitled"; if (n !== S.design.name) { pushHistory(true); S.design.name = n; changed(false); } });
@@ -329,6 +330,7 @@ function syncToolbar() {
   $("#g-q-kp").checked = !!q.hole_kp;
   $("#bi-te").checked = !!(d.bias && d.bias.thermionic);
   $("#bi-tun").checked = !!(d.bias && d.bias.tunnel);
+  $("#bi-tunm").value = (d.bias && d.bias.tunnel_model) || "full";
   $("#g-q-kp-l").style.display = flatLayers().some((l) => S.mat[l.material] && S.mat[l.material].crystal === "wz") ? "" : "none";
   syncZoom(); syncWz();
 }

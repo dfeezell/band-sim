@@ -24,3 +24,11 @@ def test_nonpolar_led_both_switches_in_pyodide():
                          capture_output=True, text=True, timeout=1800).stdout
     assert "ERR" not in out, out
     assert "J [" in out, out
+
+
+def test_semipolar_led_interface_tunnelling_in_pyodide():
+    out = subprocess.run(["node", str(ROOT / "tests/pyodide/run_bias.mjs"), DIR, str(ROOT),
+                          str(ROOT / "examples/ingan_mqw_led_semipolar.band.json"), "3.5", "interface"],
+                         capture_output=True, text=True, timeout=900).stdout
+    assert "ERR" not in out, out
+    assert "J [" in out, out

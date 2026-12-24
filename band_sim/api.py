@@ -15,7 +15,7 @@ from .materials import VACUUM_VM
 from .poisson import solve
 from . import quantum as QM
 
-VERSION = "0.3.21"
+VERSION = "0.3.22"
 
 
 def _clean(v):
@@ -594,7 +594,25 @@ def bias_start(design):
     _BIAS.clear(); _BIAS.update(dev=dev, z=z, V=0.0)
     Eg = float(np.max(st["Ec"].min(axis=0) - st["Ev"].max(axis=0)))
     egs = [float(L["mid"]["Eg"]) for L in st["layers"]]
-    return dict(x=st["x"], layers=[dict(label=L["label"], start=L["start"], end=L["end"]) for L in st["layers"]],
+    notes = []
+    if dev.tfe:
+        # the interface model treats each heterointerface on its own: tunnelling through a whole thin barrier (both
+        # of its interfaces in one step) is not described; the full model is
+        ec, ev, lay = st["Ec"].min(axis=0), st["Ev"].max(axis=0), st["layer"]
+        thin = []
+        for i, L in enumerate(st["layers"][1:-1], start=1):
+            c = np.nonzero(lay == i)[0]
+            if not len(c) or L["end"] - L["start"] >= 5.0:
+                continue
+            a, b = c[0], c[-1]
+            for E, s in ((ec, 1.0), (ev, -1.0)):
+                if s * (E[a] - E[a - 1]) > 2 * dev.kT and s * (E[b] - E[b + 1]) > 2 * dev.kT:
+                    thin.append(L["label"]); break
+        if thin:
+            notes.append("Interface tunnelling does not describe tunnelling through whole barriers thinner than 5 nm ("
+                         + ", ".join(dict.fromkeys(thin)) + "): it underestimates their current, by up to 30x for a 3 nm "
+                         "AlGaN barrier. Use tunnelling along every path for these.")
+    return dict(notes=notes, x=st["x"], layers=[dict(label=L["label"], start=L["start"], end=L["end"]) for L in st["layers"]],
                 params=[dict(label=L["label"], material=L["material"], **{k: v for k, v in tp.items() if k != "tau"})
                         for L, tp in zip(st["layers"], dev.cp["params"])],
                 Eg_min=min(egs), Eg_max=Eg)

@@ -218,3 +218,48 @@ def test_valley_missing_on_one_side_of_thermionic_face():
     # a valley absent on one side gave NaN in the thermionic flux (Si/SiGe, v0.3.20)
     J = _sweep_api("si_sige_strained_si_modfet", {"thermionic": True}, [0.1, 0.25])
     assert all(np.isfinite(J))
+
+
+# --------------------------------------------------------------------------- interface tunnelling (v0.3.22)
+def test_interface_tunnelling_matches_full_model_on_nonpolar_led():
+    # m-plane LED: no polarization spikes to speak of; both models within 10 % (full: 104, interface: 103 A/cm^2)
+    full = _sweep_api("ingan_mqw_led_nonpolar", {"thermionic": True, "tunnel": True}, [2.75, 3.0])
+    tfe = _sweep_api("ingan_mqw_led_nonpolar", {"thermionic": True, "tunnel": True, "tunnel_model": "interface"},
+                     [2.75, 3.0])
+    assert tfe[-1] == pytest.approx(full[-1], rel=0.1)
+
+
+def test_interface_tunnelling_semipolar_led_is_fast():
+    # the full model needs minutes per point above ~500 A/cm^2 here; the interface model sweeps to 3.75 V in ~20 s
+    import time
+    t = time.time()
+    J = _sweep_api("ingan_mqw_led_semipolar", {"tunnel": True, "tunnel_model": "interface"},
+                   [2.75, 3.0, 3.25, 3.5, 3.75])
+    assert time.time() - t < 120
+    assert J[0] == pytest.approx(0.114, rel=0.3)          # full model 0.119 A/cm^2
+    assert all(np.diff(J) > 0) and J[-1] > 1e3
+
+
+def test_interface_tunnelling_enables_thermionic_faces_and_raises_current():
+    d = _load("ingan_mqw_led_cplane")
+    from band_sim import api
+    d["bias"] = {"tunnel": True, "tunnel_model": "interface"}
+    api.bias_start(d)
+    dev = api._BIAS["dev"]
+    assert dev.tfe and not dev.tunnel and dev.te_n is not None
+    te = _sweep_api("ingan_mqw_led_cplane", {"thermionic": True}, [3.5])[0]
+    tfe = _sweep_api("ingan_mqw_led_cplane", {"tunnel": True, "tunnel_model": "interface"}, [3.5])[0]
+    assert tfe > 30 * te                                     # 7e-4 vs 0.16 A/cm^2: tunnelling through the spikes
+
+
+def test_interface_tunnelling_warns_for_thin_barriers():
+    from band_sim import api
+    lay = lambda m, x_, t, typ, N: {"kind": "layer", "name": m, "material": m, "x": x_, "y": 0, "thickness": t,
+                                    "doping_type": typ, "doping": N}
+    d = {"name": "b", "temperature": 300, "substrate": {"material": "GaAs", "x": 0, "y": 0},
+         "top_contact": {"type": "ohmic"}, "bottom_contact": {"type": "ohmic"},
+         "stack": [lay("GaAs", 0, 60, "n", 2e18), lay("AlGaAs", 0.4, 3, "none", 0), lay("GaAs", 0, 60, "n", 2e18)],
+         "bias": {"tunnel": True, "tunnel_model": "interface"}}
+    assert api.bias_start(d)["notes"]
+    d["stack"][1]["thickness"] = 8
+    assert not api.bias_start(d)["notes"]
