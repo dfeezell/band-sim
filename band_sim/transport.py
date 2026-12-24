@@ -258,8 +258,6 @@ J_CELL = 1e-6           # A/m^2 (1e-10 A/cm^2): tolerated current imbalance per 
 T_MAX_NM = 15.0          # barriers thicker than this are not tunnelled through
 T_MIN = 1e-40            # transmissions below this are dropped
 TFE_LEN = 30e-9         # m: barrier length searched for the thermionic-field-emission factor (longer: opaque)
-TUN_PAR_FADE = (1e-4, 1e-3)   # channel / drift-diffusion series conductance ratios between which channels fade in
-ANDERSON = 0            # Anderson mixing depth of the outer (geometry) passes of the full tunnelling model; 0: off
 TFE_PREDICT = True      # full tunnelling with thermionic faces: start each solve from the interface model's solution
 TFE_NE = 64             # energies in its integral
 ABRUPT_KT = 2.0          # kT: band step across one face above which it counts as abrupt (see _tunnel)
@@ -290,7 +288,7 @@ def _overlaps(key, ref, N):
     return out
 
 
-def _tunnel(E, F, m, h, kT, sgn, chan=None, jdrop=0.0, abrupt=None, geo=None, frozen_phi=False, gdd=None):
+def _tunnel(E, F, m, h, kT, sgn, chan=None, jdrop=0.0, abrupt=None, geo=None, frozen_phi=False):
     """Net tunnelling current through every thin barrier of one band.
 
     E: band edge per cell (eV; electrons: Ec, holes: Ev), F: quasi-Fermi level per cell (eV), m: tunnelling mass per
@@ -425,23 +423,6 @@ def _tunnel(E, F, m, h, kT, sgn, chan=None, jdrop=0.0, abrupt=None, geo=None, fr
     kTJ = kT * Q
     Sa = kTJ * np.logaddexp(0.0, sgn * (Fa - x) / kT); Sb = kTJ * np.logaddexp(0.0, sgn * (Fb - x) / kT)
     pref = Q * m[a] / (2 * np.pi ** 2 * HBAR ** 3) * Tr * dE * Q
-    if gdd is not None:
-        # gdd: drift-diffusion conductance per face. A channel whose barrier the carrier also crosses by drift-
-        # diffusion with a far higher series conductance (majority carriers over a low step, such as holes in a
-        # p-doped AlGaN electron-blocking layer) changes the current by less than TUN_PAR_FADE[1] of it, but its
-        # huge one-way currents make the solution's balance in its end cells depend on the transmission to 1e-15
-        # and the outer passes could not settle. Such channels fade out smoothly between the two ratios.
-        with np.errstate(divide="ignore", over="ignore"):
-            R = np.concatenate(([0.0], np.cumsum(1.0 / np.maximum(gdd, 1e-300))))
-            gser = 1.0 / np.maximum(R[b] - R[a], 1e-300)
-            fa_ = 1.0 / (1.0 + np.exp(-np.clip(sgn * (Fa - x) / kT, -700, 700)))
-            fb_ = 1.0 / (1.0 + np.exp(-np.clip(sgn * (Fb - x) / kT, -700, 700)))
-            rat = pref * Q * 0.5 * (fa_ + fb_) / gser
-        lo_, hi_ = TUN_PAR_FADE
-        u = np.clip((np.log(np.maximum(rat, 1e-300)) - np.log(lo_)) / (np.log(hi_) - np.log(lo_)), 0.0, 1.0)
-        fade = u * u * (3.0 - 2.0 * u)
-        pref = pref * fade
-        Tr = Tr * fade
     # drop channels whose one-way currents are both negligible (carriers absent on both sides): they carry nothing
     # physical but make the quasi-Fermi levels of absent carriers part of the system
     if chan is None:
@@ -774,16 +755,8 @@ class Device:
         cn, cp = self.chan if self.chan is not None else (None, None)
         gn, gp = self.geo if self.geo is not None else (None, None)
         fz = self.geo is not None
-        gdn = gdp = None
-        if self.geo is None and TUN_PAR_FADE:
-            # drift-diffusion conductance of each face (A/m^2 per eV of quasi-Fermi-level drop), for the fade of
-            # channels that run in parallel to a far better conducting drift-diffusion path
-            c = _carriers(st, phi + Fn, phi + Fp, deriv=False)
-            n, p = c[0], c[1]
-            gdn = Q * self.mun_f * np.minimum(n[:-1], n[1:]) / self.dface
-            gdp = Q * self.mup_f * np.minimum(p[:-1], p[1:]) / self.dface
-        tn = _tunnel(ec, Fn, self.m_tn, self.h, self.kT, +1, cn, self.jdrop, self.ab_n, gn, fz, gdn)
-        tp = _tunnel(ev, Fp, self.m_tp, self.h, self.kT, -1, cp, self.jdrop, self.ab_p, gp, fz, gdp)
+        tn = _tunnel(ec, Fn, self.m_tn, self.h, self.kT, +1, cn, self.jdrop, self.ab_n, gn, fz)
+        tp = _tunnel(ev, Fp, self.m_tp, self.h, self.kT, -1, cp, self.jdrop, self.ab_p, gp, fz)
         return tn, tp
 
     def contacts(self, V):
@@ -971,6 +944,21 @@ class Device:
         solvers = (self._newton_ch, self._newton_live) if self.tunnel else (self._newton_ch,)
         attempts = [(solvers[0], False, None), (solvers[0], True, (0.0,))] + [(sv, p, l) for sv, p, l in ((solvers[-1], False, None), (solvers[-1], True, (0.0,))) if len(solvers) > 1]
         starts = [(z, V)]
+        tried = None
+        if self.tunnel and self.tfe_pred and self.last_ok is not None and self.last_ok[1] == 0:
+            # the previous voltage converged from its own start state: try that first, and compute the predictor
+            # only if it fails (the predictor costs more than it saves where the full model converges anyway, as in
+            # the InAs/GaSb superlattice)
+            (solve, pin), _ = self.last_ok
+            self.pin = pin
+            try:
+                zz, ok, it = self._try(solve, z, V, tol, max_iter)
+            finally:
+                self.pin = False
+            its += it
+            if ok:
+                return zz, True, its
+            tried = (solve, pin)
         if self.tunnel and self.tfe_pred:
             # predictor: the same voltage with interface tunnelling (fast, a few Newton steps); the full model then
             # starts next to its own solution. The result is the full model's, to its usual convergence test.
@@ -991,6 +979,8 @@ class Device:
             plan.sort(key=lambda sa: ((sa[1][:2], sa[0]) != self.last_ok))
         zz = z
         for k0, (solve, pin, ladder) in plan:
+            if k0 == 0 and (solve, pin) == tried and ladder is None:
+                continue
             z0, V0 = starts[k0]
             self.pin = pin
             try:
@@ -1073,8 +1063,6 @@ class Device:
         keys = self._freeze(z, None)
         resel = 0
         jprev = None
-        zin = z.copy()                      # the state at which the current geometry was frozen
-        hist = []                           # Anderson history: (state in, state out) of earlier passes
         for npass in range(OUTER_MAX):
             z, ok, it = self._newton(z, V, tol, max_iter)
             its += it
@@ -1084,31 +1072,8 @@ class Device:
                 return z, False, its
             # the same channels, with their geometry at the new solution (a continuous update); the keys follow the
             # channels as their end cells move, so that a channel that drifts over a few passes is not lost
-            if ANDERSON:
-                keys = self._freeze(z, keys)
-            else:
-                keys = self._freeze(z, keys, 1.0 if npass < 3 else TUN_RELAX)
+            keys = self._freeze(z, keys, 1.0 if npass < 3 else TUN_RELAX)
             conv = self._converged(z, V)
-            if not conv and ANDERSON and getattr(self, "jtarget", None) is None:
-                # The passes are a fixed-point iteration z -> G(z) (freeze at z, solve exactly); its gain is close to
-                # 1 where tunnelling carries the current, so it converges slowly. Anderson mixing of the last
-                # ANDERSON passes extrapolates to the fixed point; the geometry is then frozen at the mixed state.
-                # The solution is still that of the full model: it is accepted only by the convergence test below.
-                hist.append((zin.copy(), z.copy()))
-                hist = hist[-(ANDERSON + 1):]
-                if len(hist) >= 2:
-                    r = [(b - a).ravel() for a, b in hist]
-                    dR = np.array([r[k + 1] - r[k] for k in range(len(r) - 1)]).T
-                    dZ = np.array([(hist[k + 1][1] - hist[k][1]).ravel() for k in range(len(r) - 1)]).T
-                    try:
-                        gam = np.linalg.lstsq(dR, r[-1], rcond=None)[0]
-                        zm = (hist[-1][1].ravel() - dZ @ gam).reshape(z.shape)
-                    except np.linalg.LinAlgError:
-                        zm = None
-                    if zm is not None and np.all(np.isfinite(zm)) and np.max(np.abs(zm - z)) < 0.2:
-                        keys = self._freeze(zm, keys)
-                        z = zm
-                zin = z.copy()
             if not conv:
                 # The geometry is continuous in the unknowns but steep in places: where the band is nearly flat at
                 # a channel's energy, a tiny change of potential moves its classical turning point across a cell, and
