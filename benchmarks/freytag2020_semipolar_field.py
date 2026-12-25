@@ -25,22 +25,14 @@ CASES = [("(10-11) ref 23", 62, 0.15, -100, 100), ("(11-22) ref 24", 58, 0.12, 5
          ("(10-1-1) Shen 2009", 118, 0.13, -840, 150), ("(11-22) ref 26", 58, 0.38, 680, 200),
          ("(11-2-2) ref 26", 122, 0.49, -260, 200), ("(20-21) Freytag", 75, 0.13, 330, None),
          ("(20-2-1) Freytag", 105, 0.18, -458, 70)]
-_ORIG = strain.wz_polarization
-
-
-def _no_factor2(mat, eps, th):
-    m = dict(mat); m["e15"] = 0.5 * mat["e15"]
-    return _ORIG(m, eps, th)
-
-
 def _layer(name, mat, x, t):
     return dict(kind="layer", name=name, material=mat, x=x, y=0, thickness=t, doping_type="none", doping=0)
 
 
-def step_field(theta, x, pol_set):
+def step_field(theta, x, pol_set, shear="textbook"):
     """dP_n / eps of the well (kV/cm), well minus barrier."""
     d = dict(name="s", temperature=300, substrate=dict(material="GaN", x=0, y=0), orientation=dict(theta=theta),
-             polarization=dict(set=pol_set), top_contact=dict(type="ohmic"), bottom_contact=dict(type="ohmic"),
+             polarization=dict(set=pol_set, shear=shear), top_contact=dict(type="ohmic"), bottom_contact=dict(type="ohmic"),
              stack=[_layer("b", "GaN", 0, 10), _layer("w", "InGaN", x, 3)])
     b, w = json.loads(api.layer_properties(d))["layers"]
     eps = w.get("eps") or (9.5 * (1 - x) + 15.3 * x)        # InGaN, linear (Romanov table)
@@ -48,12 +40,9 @@ def step_field(theta, x, pol_set):
 
 
 def f_pol(theta, x, pol_set, factor2=True):
-    strain.wz_polarization = _ORIG if factor2 else _no_factor2
-    try:
-        s0 = np.sign(step_field(0, 0.15, pol_set))       # Freytag's sign: c-plane-like field negative
-        return -s0 * step_field(theta, x, pol_set)
-    finally:
-        strain.wz_polarization = _ORIG
+    shear = "textbook" if factor2 else "romanov2006"     # 2 e15 eps_xz (Voigt) or Romanov 2006 Eq. 14 (e15 eps_xz)
+    s0 = np.sign(step_field(0, 0.15, pol_set, shear))  # Freytag's sign: c-plane-like field negative
+    return -s0 * step_field(theta, x, pol_set, shear)
 
 
 def main(sets):
