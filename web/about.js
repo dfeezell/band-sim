@@ -268,11 +268,16 @@ the full strain tensor, including the shear strain of semipolar layers.</li>
 <li><b>Wurtzite band-edge shifts</b> (toolbar <i>Strain shifts</i>, on by default): ΔE<sub>c</sub> = a<sub>cz</sub>ε<sub>zz</sub> + a<sub>ct</sub>(ε<sub>xx</sub>+ε<sub>yy</sub>)
 with a<sub>cz</sub> = a<sub>1</sub>+D<sub>1</sub>, a<sub>ct</sub> = a<sub>2</sub>+D<sub>2</sub>; the valence-band edges are the eigenvalues of the 6×6 strain Hamiltonian of
 Chuang and Chang, PRB 54, 2491 (1996), at k = 0 with crystal-field and spin-orbit splitting, using the full strain tensor (so semipolar shear is included).
-Deformation potentials and splittings from Vurgaftman and Meyer, J. Appl. Phys. 94, 3675 (2003), interpolated linearly in alloys. The menu beside it chooses the conduction-band treatment: <i>CB VM2003</i> (default, as above) or <i>CB hydrostatic</i>,
-one deformation potential a<sub>c</sub> = (a<sub>cz</sub>+2a<sub>ct</sub>)/3 times the volume change (ε<sub>xx</sub>+ε<sub>yy</sub>+ε<sub>zz</sub>), so the
-shift no longer depends on the growth plane. VM2003's anisotropy makes strained In<sub>0.23</sub>GaN on GaN 80 meV wider on m-plane than on c-plane
-(mostly from InN, where VM2003 takes a<sub>1</sub> = a<sub>2</sub> with GaN's D<sub>1</sub>, D<sub>2</sub>); with the hydrostatic form the difference is about 20 meV.
-In the Feezell et al. (JDT 2013) single-well benchmark the hydrostatic form reproduces the paper's spacing between planes (c-plane 12 nm above m-plane).</li>
+Deformation potentials and splittings from Vurgaftman and Meyer, J. Appl. Phys. 94, 3675 (2003), interpolated linearly in alloys. The menu beside it chooses the strain parameter set: <i>VM2003</i> (default, as above, InGaN bowing 1.4 eV);
+<i>VM2003, hydrostatic CB</i>, one conduction-band deformation potential a<sub>c</sub> = (a<sub>cz</sub>+2a<sub>ct</sub>)/3 times the volume change
+(ε<sub>xx</sub>+ε<sub>yy</sub>+ε<sub>zz</sub>), so the conduction-band shift no longer depends on the growth plane; or <i>Yan 2014</i>, the hybrid-functional
+(HSE) deformation potentials of Yan, Rinke, Janotti, Scheffler and Van de Walle, PRB 90, 125118 (2014), Table III, with InN's own values
+(VM2003 reuses GaN's for InN), together with the InGaN bowing of 2.0 eV that the same paper fits to measured gaps after removing its strain shifts.
+That paper gives only the band-gap combinations a<sub>cz</sub>−D<sub>1</sub>, a<sub>ct</sub>−D<sub>2</sub>; VM2003's D<sub>1</sub>, D<sub>2</sub> divide the shift between
+the bands (this does not change the gap). With VM2003, strained In<sub>0.23</sub>GaN on GaN is 80 meV wider on m-plane than on c-plane; hydrostatic, about 20 meV.
+Benchmarks (3 nm In<sub>0.23</sub>GaN well of Feezell et al., JDT 2013, SiLENSe; c-plane MQW photoluminescence, Nanoscale Res. Lett. 11, 517 (2016)):
+VM2003 fits c-plane and leaves e1–hh1 7–8 nm short of PL; Yan 2014 matches PL within 1 nm and the non-c planes of the 2013 well within 4 nm, with c-plane 11 nm long;
+hydrostatic reproduces the 2013 spacing between planes, all about 13 nm short.</li>
 </ul>
 <h3>Polarization (III-nitrides)</h3>
 <p>The growth direction makes an angle θ with [0001]: θ = 0° is Ga-polar c-plane, 180° is N-polar, 90° is nonpolar (m- or a-plane),

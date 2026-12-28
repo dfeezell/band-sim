@@ -113,7 +113,7 @@ def test_shear_convention_romanov2006():
 
 
 def test_hydrostatic_conduction_band_option():
-    """cb_strain = 'hydrostatic': one deformation potential a_c = (a_cz + 2 a_ct)/3 times the strain trace, so the
+    """strain_set = 'hydrostatic': one deformation potential a_c = (a_cz + 2 a_ct)/3 times the strain trace, so the
     conduction-band shift depends only on the volume change; the default (VM2003, two potentials) is unchanged."""
     from band_sim import structure as ST
     m = M.alloy("InGaN", 0.23)
@@ -122,7 +122,7 @@ def test_hydrostatic_conduction_band_option():
         out = {}
         for cb in ("vm2003", "hydrostatic"):
             d = dict(stack=[dict(kind="layer", material="GaN", thickness=20), dict(kind="layer", material="InGaN", x=0.23, thickness=3),
-                            dict(kind="layer", material="GaN", thickness=20)], orientation=dict(theta=th), polarization=dict(cb_strain=cb))
+                            dict(kind="layer", material="GaN", thickness=20)], orientation=dict(theta=th), polarization=dict(strain_set=cb))
             L = json.loads(api.layer_properties(d))["layers"][1]
             out[cb] = L
         e = out["hydrostatic"]["strain"]
@@ -135,8 +135,28 @@ def test_hydrostatic_conduction_band_option():
             assert out["vm2003"]["band_shift"]["dEc"] == pytest.approx(vm, rel=1e-9)
     # strain shifts off still means off
     d = dict(stack=[dict(kind="layer", material="GaN", thickness=20), dict(kind="layer", material="InGaN", x=0.23, thickness=3)],
-             polarization=dict(cb_strain="hydrostatic", band_strain=False))
+             polarization=dict(strain_set="hydrostatic", band_strain=False))
     assert json.loads(api.layer_properties(d))["layers"][1]["band_shift"] is None
+
+
+def test_yan2014_strain_set():
+    """strain_set = 'yan2014': Yan et al. PRB 90, 125118 (2014) band-gap deformation potentials (InN its own) and InGaN
+    bowing 2.0 eV, interpolated linearly; nothing changes outside that build."""
+    with M.nitride_set("yan2014"):
+        m = M.alloy("InGaN", 0.23)
+        g = M.alloy("GaN")
+    assert m["a1"] == pytest.approx(0.23 * -3.64 + 0.77 * -6.07)
+    assert m["D6"] == pytest.approx(0.23 * -3.02 + 0.77 * -3.88)
+    assert g["Eg"] - m["Eg"] == pytest.approx(M.alloy("GaN")["Eg"] - M.alloy("InGaN", 0.23)["Eg"] + 0.6 * 0.23 * 0.77, abs=1e-3)
+    assert M.alloy("InGaN", 0.23)["a1"] == pytest.approx(0.23 * -3.5 + 0.77 * -4.9)     # back to VM2003 afterwards
+    d = dict(stack=[dict(kind="layer", material="GaN", thickness=20), dict(kind="layer", material="InGaN", x=0.23, thickness=3)])
+    gaps = {}
+    for s in ("vm2003", "yan2014"):
+        d["polarization"] = dict(strain_set=s)
+        L = json.loads(api.layer_properties(d))["layers"][1]
+        gaps[s] = L["Eg"]
+    assert gaps["yan2014"] < gaps["vm2003"] - 0.05      # larger bowing: narrower unstrained InGaN gap
+    assert M._NITRIDE_SET[0] == "vm2003"
 
 
 def test_miller_angles():

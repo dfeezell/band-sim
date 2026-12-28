@@ -691,7 +691,7 @@ def test_shear_convention(app):
     pos = """() => ['plot-bands', 'plot-field', 'plot-carriers', 'plot-rho'].map(id => { const r = document.querySelector('#' + id + ' .nsewdrag').getBoundingClientRect(); return [r.top, r.left, r.width, r.height].map(Math.round); })"""
     p0 = app.pg.evaluate(pos)
     for sel, v in (("#g-polset", "karpov2007"), ("#g-shear", "romanov2006"), ("#g-cbstrain", "hydrostatic"),
-                   ("#g-polset", "prodhomme2013"), ("#g-cbstrain", "vm2003")):
+                   ("#g-polset", "prodhomme2013"), ("#g-cbstrain", "yan2014"), ("#g-cbstrain", "vm2003")):
         app.mark(); app.pg.select_option(sel, v); app.wait_solved()
         assert app.pg.evaluate(pos) == p0, f"plots moved after {sel} = {v}"
     app.mark(); app.pg.select_option("#g-polset", "karpov2007"); app.wait_solved()     # this set warns on tilted planes
@@ -769,10 +769,15 @@ def test_conduction_band_deformation_option(app):
     ey = "document.getElementById('plot-bands').data[0].y.slice()"
     e0 = app.pg.evaluate(ey)
     app.mark(); app.pg.select_option("#g-cbstrain", "hydrostatic"); app.wait_solved()
-    assert app.pg.evaluate("S.design.polarization.cb_strain") == "hydrostatic"
+    assert app.pg.evaluate("S.design.polarization.strain_set") == "hydrostatic"
     e1 = app.pg.evaluate(ey)
     assert len(e1) == len(e0) and max(abs(a - b) for a, b in zip(e0, e1)) > 0.01
     probs = app.check("hydrostatic conduction band")
+    app.mark(); app.pg.select_option("#g-cbstrain", "yan2014"); app.wait_solved()
+    assert app.pg.evaluate("S.design.polarization.strain_set") == "yan2014"
+    e3 = app.pg.evaluate(ey)
+    assert max(abs(a - b) for a, b in zip(e0, e3)) > 0.01
+    probs += app.check("Yan 2014 strain set")
     app.mark(); app.pg.select_option("#g-cbstrain", "vm2003"); app.wait_solved()
     e2 = app.pg.evaluate(ey)
     assert max(abs(a - b) for a, b in zip(e0, e2)) < 1e-9

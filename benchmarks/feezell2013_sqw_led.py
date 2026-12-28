@@ -7,7 +7,7 @@ GaMMA-Band solves drift-diffusion with classical carriers under bias, so the sub
 the self-consistent band profile at each current (Schrodinger on the drift-diffusion potential). The emission energy is
 taken as e1 - h1 (no exciton, no thermal broadening: the paper's peak is a little below that).
 
-Run from the repository root:  PYTHONPATH=. python3 benchmarks/feezell2013_sqw_led.py [textbook|romanov2006] [thermionic] [hydrostatic]
+Run from the repository root:  PYTHONPATH=. python3 benchmarks/feezell2013_sqw_led.py [textbook|romanov2006] [thermionic] [hydrostatic|yan2014]
 """
 import sys, json, numpy as np
 from band_sim import api, quantum as Q
@@ -25,7 +25,7 @@ def design(theta, shear, te, cb="vm2003"):
     L = lambda name, mat, x, t, typ, N: dict(kind="layer", name=name, material=mat, x=x, y=0, x_end=None, y_end=None,
                                              thickness=t, doping_type=typ, doping=N, Ea=None, relaxed=False)
     return dict(name="Feezell 2013 SQW", temperature=300, substrate=dict(material="GaN", x=0, y=0),
-                orientation=dict(theta=theta), polarization=dict(scale=1.0, spontaneous=True, piezo=True, shear=shear, cb_strain=cb),
+                orientation=dict(theta=theta), polarization=dict(scale=1.0, spontaneous=True, piezo=True, shear=shear, strain_set=cb),
                 top_contact=dict(type="ohmic"), bottom_contact=dict(type="ohmic"),
                 bias=dict(thermionic=te, tunnel=False),
                 stack=[L("p-GaN", "GaN", 0, 100, "p", 2e19), L("InGaN SQW", "InGaN", 0.23, 3, "none", 0),
@@ -85,8 +85,8 @@ def run(theta, shear, te, cb="vm2003"):
 if __name__ == "__main__":
     shear = sys.argv[1] if len(sys.argv) > 1 else "textbook"
     te = "thermionic" in sys.argv
-    cb = "hydrostatic" if "hydrostatic" in sys.argv else "vm2003"
-    print(f"shear {shear}, thermionic {te}, conduction-band deformation potential {cb}")
+    cb = "hydrostatic" if "hydrostatic" in sys.argv else ("yan2014" if "yan2014" in sys.argv else "vm2003")
+    print(f"shear {shear}, thermionic {te}, nitride strain set {cb}")
     print(f"{'plane':18s} {'J A/cm2':>8s} {'V':>6s} {'lambda nm':>10s} {'paper':>6s} {'overlap^2':>9s} {'paper':>6s}")
     for name, th in PLANES:
         for Jt, (V, J, lam, ov), lp, op in zip(JS, run(th, shear, te, cb), *PAPER[name]):

@@ -14,7 +14,7 @@ DEFAULTS = dict(
     name="Untitled", temperature=300.0,
     substrate=dict(material="GaN", x=0.0, y=0.0),
     orientation=dict(theta=0.0),
-    polarization=dict(scale=1.0, spontaneous=True, piezo=True, band_strain=True, cb_strain="vm2003", offsets="70:30", set="romanov", zb_offsets="auto",
+    polarization=dict(scale=1.0, spontaneous=True, piezo=True, band_strain=True, strain_set="vm2003", offsets="70:30", set="romanov", zb_offsets="auto",
                       iv_strain=True),
     top_contact=dict(type="ohmic", barrier=1.0, charge=0.0, workfunction=4.08, voltage=0.0, metal="Al"),
     bottom_contact=dict(type="ohmic"),
@@ -115,6 +115,11 @@ def build(design, refine=None, hq=0.2):
 
     refine: depth intervals (nm) where the cells are made no larger than hq (the Schrodinger quantum regions)."""
     d = with_defaults(design)
+    with M.nitride_set((d.get("polarization") or {}).get("strain_set")):
+        return _build(d, refine, hq, design)
+
+
+def _build(d, refine, hq, design):
     T = float(d["temperature"])
     layers = flatten(d["stack"])
     if not layers:
@@ -133,7 +138,8 @@ def build(design, refine=None, hq=0.2):
     use_pz = bool(pol.get("piezo", True))
     shear_factor = 1.0 if pol.get("shear") == "romanov2006" else 2.0
     band_strain = bool(pol.get("band_strain", True))
-    if band_strain and pol.get("cb_strain") == "hydrostatic":
+    strain_set = pol.get("strain_set") if pol.get("strain_set") in ("hydrostatic", "yan2014") else "vm2003"
+    if band_strain and strain_set == "hydrostatic":
         band_strain = "hydrostatic"                 # truthy: shifts on, one conduction-band deformation potential
     hole_kp = bool((design.get("quantum") or {}).get("hole_kp", False))
     iv_strain = bool(pol.get("iv_strain", True))
