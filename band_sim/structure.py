@@ -14,7 +14,7 @@ DEFAULTS = dict(
     name="Untitled", temperature=300.0,
     substrate=dict(material="GaN", x=0.0, y=0.0),
     orientation=dict(theta=0.0),
-    polarization=dict(scale=1.0, spontaneous=True, piezo=True, band_strain=True, offsets="70:30", set="romanov", zb_offsets="auto",
+    polarization=dict(scale=1.0, spontaneous=True, piezo=True, band_strain=True, cb_strain="vm2003", offsets="70:30", set="romanov", zb_offsets="auto",
                       iv_strain=True),
     top_contact=dict(type="ohmic", barrier=1.0, charge=0.0, workfunction=4.08, voltage=0.0, metal="Al"),
     bottom_contact=dict(type="ohmic"),
@@ -133,6 +133,8 @@ def build(design, refine=None, hq=0.2):
     use_pz = bool(pol.get("piezo", True))
     shear_factor = 1.0 if pol.get("shear") == "romanov2006" else 2.0
     band_strain = bool(pol.get("band_strain", True))
+    if band_strain and pol.get("cb_strain") == "hydrostatic":
+        band_strain = "hydrostatic"                 # truthy: shifts on, one conduction-band deformation potential
     hole_kp = bool((design.get("quantum") or {}).get("hole_kp", False))
     iv_strain = bool(pol.get("iv_strain", True))
     offsets = "vm2003" if pol.get("offsets") == "vm2003" else "70:30"
@@ -295,7 +297,7 @@ def _strained(mat, smat, theta, relaxed, pscale, use_sp, use_pz, band_strain=Tru
             e = np.zeros((3, 3))
         psp, ppz = S.wz_polarization(mat, e, theta, shear_factor)
         if band_strain:
-            sh = S.wz_band_shifts(mat, e)
+            sh = S.wz_band_shifts(mat, e, "hydrostatic" if band_strain == "hydrostatic" else "vm2003")
             for v in m["valleys"]:
                 v["E"] += sh["dEc"]
             m["holes"][0]["E"] += sh["dEv_top"]

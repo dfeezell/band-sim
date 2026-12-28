@@ -121,16 +121,22 @@ def miller_angle(h, k, l, c_over_a):
     return t if l > 0 else 180.0 - t
 
 
-def wz_band_shifts(mat, eps):
+def wz_band_shifts(mat, eps, cb="vm2003"):
     """Strain shifts (eV) of the wurtzite conduction-band edge and the three valence-band edges.
 
-    Conduction band: dEc = acz*ezz + act*(exx + eyy) with acz = a1 + D1, act = a2 + D2 (VM2003).
+    Conduction band: dEc = acz*ezz + act*(exx + eyy) with acz = a1 + D1, act = a2 + D2 (VM2003). With
+    cb = "hydrostatic", one deformation potential a_c = (acz + 2 act)/3 (the same shift under hydrostatic strain)
+    multiplies the trace of the strain, so the shift does not depend on the growth plane at a given volume change.
     Valence band: eigenvalues of the 6x6 Chuang-Chang Hamiltonian at k = 0 with strain, relative to the
     unstrained top of the valence band. Returns dict(dEc, dEv=[top, 2nd, 3rd], dEv_top).
     """
     acz, act = mat["a1"] + mat["D1"], mat["a2"] + mat["D2"]
     exx, eyy, ezz = eps[0, 0], eps[1, 1], eps[2, 2]
-    dEc = acz * ezz + act * (exx + eyy)
+    if cb == "hydrostatic":
+        ac = (acz + 2.0 * act) / 3.0
+        dEc = ac * (exx + eyy + ezz)
+    else:
+        dEc = acz * ezz + act * (exx + eyy)
 
     top0 = wz_vb_levels(mat, np.zeros((3, 3)))[0]
     lv = wz_vb_levels(mat, eps) - top0

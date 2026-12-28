@@ -268,7 +268,11 @@ the full strain tensor, including the shear strain of semipolar layers.</li>
 <li><b>Wurtzite band-edge shifts</b> (toolbar <i>Strain shifts</i>, on by default): ΔE<sub>c</sub> = a<sub>cz</sub>ε<sub>zz</sub> + a<sub>ct</sub>(ε<sub>xx</sub>+ε<sub>yy</sub>)
 with a<sub>cz</sub> = a<sub>1</sub>+D<sub>1</sub>, a<sub>ct</sub> = a<sub>2</sub>+D<sub>2</sub>; the valence-band edges are the eigenvalues of the 6×6 strain Hamiltonian of
 Chuang and Chang, PRB 54, 2491 (1996), at k = 0 with crystal-field and spin-orbit splitting, using the full strain tensor (so semipolar shear is included).
-Deformation potentials and splittings from Vurgaftman and Meyer, J. Appl. Phys. 94, 3675 (2003), interpolated linearly in alloys.</li>
+Deformation potentials and splittings from Vurgaftman and Meyer, J. Appl. Phys. 94, 3675 (2003), interpolated linearly in alloys. The menu beside it chooses the conduction-band treatment: <i>CB VM2003</i> (default, as above) or <i>CB hydrostatic</i>,
+one deformation potential a<sub>c</sub> = (a<sub>cz</sub>+2a<sub>ct</sub>)/3 times the volume change (ε<sub>xx</sub>+ε<sub>yy</sub>+ε<sub>zz</sub>), so the
+shift no longer depends on the growth plane. VM2003's anisotropy makes strained In<sub>0.23</sub>GaN on GaN 80 meV wider on m-plane than on c-plane
+(mostly from InN, where VM2003 takes a<sub>1</sub> = a<sub>2</sub> with GaN's D<sub>1</sub>, D<sub>2</sub>); with the hydrostatic form the difference is about 20 meV.
+In the Feezell et al. (JDT 2013) single-well benchmark the hydrostatic form reproduces the paper's spacing between planes (c-plane 12 nm above m-plane).</li>
 </ul>
 <h3>Polarization (III-nitrides)</h3>
 <p>The growth direction makes an angle θ with [0001]: θ = 0° is Ga-polar c-plane, 180° is N-polar, 90° is nonpolar (m- or a-plane),

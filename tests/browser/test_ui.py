@@ -690,7 +690,8 @@ def test_shear_convention(app):
     # the plots stay put when a setting changes the warnings or the data range
     pos = """() => ['plot-bands', 'plot-field', 'plot-carriers', 'plot-rho'].map(id => { const r = document.querySelector('#' + id + ' .nsewdrag').getBoundingClientRect(); return [r.top, r.left, r.width, r.height].map(Math.round); })"""
     p0 = app.pg.evaluate(pos)
-    for sel, v in (("#g-polset", "karpov2007"), ("#g-shear", "romanov2006"), ("#g-polset", "prodhomme2013")):
+    for sel, v in (("#g-polset", "karpov2007"), ("#g-shear", "romanov2006"), ("#g-cbstrain", "hydrostatic"),
+                   ("#g-polset", "prodhomme2013"), ("#g-cbstrain", "vm2003")):
         app.mark(); app.pg.select_option(sel, v); app.wait_solved()
         assert app.pg.evaluate(pos) == p0, f"plots moved after {sel} = {v}"
     app.mark(); app.pg.select_option("#g-polset", "karpov2007"); app.wait_solved()     # this set warns on tilted planes
@@ -758,3 +759,21 @@ def test_bias_tab(app):
     app.tab("bias"); app.pg.click("#bi-run"); app.pg.wait_for_timeout(300)
     assert "gate" in app.pg.text_content("#toast")
     assert not probs and not app.errors, probs + app.errors
+
+
+def test_conduction_band_deformation_option(app):
+    """The conduction-band deformation-potential choice moves the nitride band edges, is saved with the design, and
+    switching back restores the default exactly."""
+    app.load("ingan_mqw_led_nonpolar.band.json")
+    assert app.pg.is_visible("#g-cbstrain") and app.pg.input_value("#g-cbstrain") == "vm2003"
+    ey = "document.getElementById('plot-bands').data[0].y.slice()"
+    e0 = app.pg.evaluate(ey)
+    app.mark(); app.pg.select_option("#g-cbstrain", "hydrostatic"); app.wait_solved()
+    assert app.pg.evaluate("S.design.polarization.cb_strain") == "hydrostatic"
+    e1 = app.pg.evaluate(ey)
+    assert len(e1) == len(e0) and max(abs(a - b) for a, b in zip(e0, e1)) > 0.01
+    probs = app.check("hydrostatic conduction band")
+    app.mark(); app.pg.select_option("#g-cbstrain", "vm2003"); app.wait_solved()
+    e2 = app.pg.evaluate(ey)
+    assert max(abs(a - b) for a, b in zip(e0, e2)) < 1e-9
+    assert not probs, probs

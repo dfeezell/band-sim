@@ -112,6 +112,33 @@ def test_shear_convention_romanov2006():
     assert jump[1] == pytest.approx(0.6 * jump[0], rel=0.1)
 
 
+def test_hydrostatic_conduction_band_option():
+    """cb_strain = 'hydrostatic': one deformation potential a_c = (a_cz + 2 a_ct)/3 times the strain trace, so the
+    conduction-band shift depends only on the volume change; the default (VM2003, two potentials) is unchanged."""
+    from band_sim import structure as ST
+    m = M.alloy("InGaN", 0.23)
+    ac = (m["a1"] + m["D1"] + 2 * (m["a2"] + m["D2"])) / 3
+    for th in (0.0, 75.0, 90.0):
+        out = {}
+        for cb in ("vm2003", "hydrostatic"):
+            d = dict(stack=[dict(kind="layer", material="GaN", thickness=20), dict(kind="layer", material="InGaN", x=0.23, thickness=3),
+                            dict(kind="layer", material="GaN", thickness=20)], orientation=dict(theta=th), polarization=dict(cb_strain=cb))
+            L = json.loads(api.layer_properties(d))["layers"][1]
+            out[cb] = L
+        e = out["hydrostatic"]["strain"]
+        tr = e["exx"] + e["eyy"] + e["ezz"]
+        assert out["hydrostatic"]["band_shift"]["dEc"] == pytest.approx(ac * tr, rel=1e-9)
+        assert out["hydrostatic"]["band_shift"]["dEv"] == pytest.approx(out["vm2003"]["band_shift"]["dEv"])
+        if th == 0.0:
+            exx, ezz = e["exx"], e["ezz"]
+            vm = (m["a1"] + m["D1"]) * ezz + (m["a2"] + m["D2"]) * 2 * exx
+            assert out["vm2003"]["band_shift"]["dEc"] == pytest.approx(vm, rel=1e-9)
+    # strain shifts off still means off
+    d = dict(stack=[dict(kind="layer", material="GaN", thickness=20), dict(kind="layer", material="InGaN", x=0.23, thickness=3)],
+             polarization=dict(cb_strain="hydrostatic", band_strain=False))
+    assert json.loads(api.layer_properties(d))["layers"][1]["band_shift"] is None
+
+
 def test_miller_angles():
     ca = M.WZ["GaN"]["c"] / M.WZ["GaN"]["a"]
     assert S.miller_angle(1, 0, 1, ca) == pytest.approx(62.0, abs=0.2)
