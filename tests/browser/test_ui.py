@@ -738,6 +738,9 @@ def test_bias_tab(app):
     # contact resistance: stored with the design, lowers the current, band diagram labelled with the device voltage
     app.mark(); app.pg.fill("#bi-rct", "0.001"); app.pg.press("#bi-rct", "Tab"); app.wait_solved()
     assert app.pg.evaluate("S.design.bias.rc_top") == 0.001
+    app.mark(); app.pg.fill("#bi-rs", "2"); app.pg.press("#bi-rs", "Tab"); app.wait_solved()
+    app.mark(); app.pg.fill("#bi-area", "1e-4"); app.pg.press("#bi-area", "Tab"); app.wait_solved()
+    assert app.pg.evaluate("[S.design.bias.r_ohm, S.design.bias.area]") == [2, 1e-4]
     app.tab("bias"); app.pg.click("#bi-run")
     app.pg.wait_for_function("!BI.running && BI.pts.length === 11", timeout=180000)
     J3 = app.pg.evaluate("BI.pts.map(p => p.J)")
@@ -745,7 +748,9 @@ def test_bias_tab(app):
     app.pg.evaluate("BI.sel = 10; biPlot()"); app.pg.wait_for_timeout(200)
     assert "device" in app.pg.evaluate("document.getElementById('plot-bias-bands').layout.annotations.map(a => a.text).join(' ')")
     app.pg.click("#tabs button[data-tab=bands]")
-    app.mark(); app.pg.keyboard.press("Control+z"); app.wait_solved()
+    for _ in range(3):
+        app.mark(); app.pg.keyboard.press("Control+z"); app.wait_solved()
+    assert app.pg.input_value("#bi-rs") == "" and app.pg.input_value("#bi-area") == ""
     assert app.pg.input_value("#bi-rct") == "" and not app.pg.evaluate("S.design.bias && S.design.bias.rc_top")
     # thermionic emission and tunnelling switches: stored in the design, used by the run, kept by undo
     app.load("gaas_algaas_heterojunction.band.json")

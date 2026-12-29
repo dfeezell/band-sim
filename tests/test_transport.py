@@ -109,17 +109,19 @@ def test_api_bias_reports_iv():
 
 
 def test_series_and_contact_resistance():
-    """bias.rc_top/rc_bottom/r_series (ohm cm^2): the applied voltage is the device voltage plus J times their sum;
+    """bias.rc_top/rc_bottom (ohm cm^2) and r_ohm (ohm) x area (cm^2): the applied voltage is the device voltage plus J times their sum;
     zero resistance leaves the I-V unchanged; the device point equals the zero-resistance solution at Vd."""
     d = _load("gaas_pn_junction")
     V = [0.8, 1.1, 1.3, 1.6]
     r0 = api.bias(d, V)
     d["bias"] = dict(rc_top=0.0, rc_bottom=0.0, r_series=0.0)
     assert [p["J"] for p in api.bias(d, V)["points"]] == [p["J"] for p in r0["points"]]
-    d["bias"] = dict(rc_top=1e-3, rc_bottom=1e-4, r_series=4e-4)
+    d["bias"] = dict(rc_top=1e-3, rc_bottom=1e-4, r_ohm=2.0, area=2e-4)      # 1e-3 + 1e-4 + 2 x 2e-4 = 1.5e-3 ohm cm^2
     r = api.bias(d, V)
     for p in r["points"]:
         assert p["Vd"] + 1.5e-3 * p["J"] == pytest.approx(p["V"], abs=1e-3)
+    d2 = dict(d, bias=dict(r_series=1.5e-3))                                  # v0.3.26 key, ohm cm^2
+    assert api.bias(d2, V[-1:])["points"][0]["J"] == pytest.approx(r["points"][-1]["J"], rel=1e-3)
     assert r["points"][-1]["J"] < 0.05 * r0["points"][-1]["J"] and r["points"][-1]["Vd"] < 1.25
     d.pop("bias")
     rd = api.bias(d, [r["points"][-1]["Vd"]])

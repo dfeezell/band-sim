@@ -15,7 +15,7 @@ from .materials import VACUUM_VM
 from .poisson import solve
 from . import quantum as QM
 
-VERSION = "0.3.27"
+VERSION = "0.3.28"
 
 
 def _clean(v):
@@ -578,6 +578,7 @@ def sweep_point(design, warm=True):
 
 # --------------------------------------------------------------------------- bias (drift-diffusion, step 3a)
 _BIAS = {}
+AREA_DEFAULT = 1e-3     # cm^2 (about 316 um square): device area used with a series resistance in ohm when none is given
 
 
 def bias_start(design):
@@ -592,7 +593,11 @@ def bias_start(design):
     dev = TR.Device(st)
     z, ok, _ = dev.newton(dev.initial(r["phi"]), 0.0)
     b = d.get("bias") or {}
-    rs = sum(max(0.0, float(b.get(k) or 0.0)) for k in ("rc_top", "rc_bottom", "r_series"))   # ohm cm^2
+    # specific contact resistances rho_c (ohm cm^2) of each contact, plus a series resistance R (ohm) of a device of area A
+    # (cm^2), which per unit area is R A; r_series (ohm cm^2) is read for designs saved by v0.3.26
+    pos = lambda k, dflt=0.0: max(0.0, float(b.get(k) or dflt))
+    area = pos("area", AREA_DEFAULT)
+    rs = pos("rc_top") + pos("rc_bottom") + pos("r_series") + pos("r_ohm") * area     # ohm cm^2
     _BIAS.clear(); _BIAS.update(dev=dev, z=z, V=0.0, Rs=rs)
     Eg = float(np.max(st["Ec"].min(axis=0) - st["Ev"].max(axis=0)))
     egs = [float(L["mid"]["Eg"]) for L in st["layers"]]
