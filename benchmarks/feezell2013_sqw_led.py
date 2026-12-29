@@ -7,7 +7,7 @@ GaMMA-Band solves drift-diffusion with classical carriers under bias, so the sub
 the self-consistent band profile at each current (Schrodinger on the drift-diffusion potential). The emission energy is
 taken as e1 - h1 (no exciton, no thermal broadening: the paper's peak is a little below that).
 
-Run from the repository root:  PYTHONPATH=. python3 benchmarks/feezell2013_sqw_led.py [textbook|romanov2006] [thermionic] [hydrostatic|yan2014]
+Run from the repository root:  PYTHONPATH=. python3 benchmarks/feezell2013_sqw_led.py [textbook|romanov2006] [thermionic] [hydrostatic|yan2014|cc1996]
 """
 import sys, json, numpy as np
 from band_sim import api, quantum as Q
@@ -85,7 +85,7 @@ def run(theta, shear, te, cb="vm2003"):
 if __name__ == "__main__":
     shear = sys.argv[1] if len(sys.argv) > 1 else "textbook"
     te = "thermionic" in sys.argv
-    cb = "hydrostatic" if "hydrostatic" in sys.argv else ("yan2014" if "yan2014" in sys.argv else "vm2003")
+    cb = "hydrostatic" if "hydrostatic" in sys.argv else ("yan2014" if "yan2014" in sys.argv else ("cc1996" if "cc1996" in sys.argv else "vm2003"))
     print(f"shear {shear}, thermionic {te}, nitride strain set {cb}")
     print(f"{'plane':18s} {'J A/cm2':>8s} {'V':>6s} {'lambda nm':>10s} {'paper':>6s} {'overlap^2':>9s} {'paper':>6s}")
     for name, th in PLANES:

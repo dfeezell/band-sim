@@ -303,7 +303,7 @@ function syncToolbar() {
   $("#g-zboffsets").value = ["vm2001", "linear"].includes(d.polarization.zb_offsets) ? d.polarization.zb_offsets : "auto";
   $("#g-polset").value = ["romanov", "ambacher2002", "prodhomme2013", "ambacher2021", "karpov2007", "dreyer2016", "auto"].includes(d.polarization.set) ? d.polarization.set : "romanov";
   $("#g-shear").value = d.polarization.shear === "romanov2006" ? "romanov2006" : "textbook";
-  $("#g-cbstrain").value = ["hydrostatic", "yan2014"].includes(d.polarization.strain_set) ? d.polarization.strain_set : "vm2003";
+  $("#g-cbstrain").value = ["hydrostatic", "yan2014", "cc1996"].includes(d.polarization.strain_set) ? d.polarization.strain_set : "vm2003";
   $("#g-top").value = d.top_contact.type;
   $("#g-barrier").value = d.top_contact.barrier ?? 1.0;
   $("#g-barrier-w").style.display = d.top_contact.type === "schottky" ? "" : "none";

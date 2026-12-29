@@ -285,7 +285,11 @@ That paper gives only the band-gap combinations a<sub>cz</sub>−D<sub>1</sub>, 
 the bands (this does not change the gap). With VM2003, strained In<sub>0.23</sub>GaN on GaN is 80 meV wider on m-plane than on c-plane; hydrostatic, about 20 meV.
 Benchmarks (3 nm In<sub>0.23</sub>GaN well of Feezell et al., JDT 2013, SiLENSe; c-plane MQW photoluminescence, Nanoscale Res. Lett. 11, 517 (2016)):
 VM2003 fits c-plane and leaves e1–hh1 7–8 nm short of PL; Yan 2014 matches PL within 1 nm and the non-c planes of the 2013 well within 4 nm, with c-plane 11 nm long;
-hydrostatic reproduces the 2013 spacing between planes, all about 13 nm short.</li>
+hydrostatic reproduces the 2013 spacing between planes, all about 13 nm short.
+<i>Chuang–Chang CB</i> uses one conduction-band deformation potential a<sub>c</sub> = a<sub>cz</sub> = a<sub>ct</sub> = −4.08 eV for every binary
+(Chuang and Chang, PRB 54, 2491 (1996), Table III, a<sub>c</sub> = a/2 for GaN) with VM2003's valence band, gaps and bowing. It reproduces the
+SiLENSe-simulated 2013 well on all four planes within 4 nm (c-plane 462.3, (20-21) 459.6, (20-2-1) 449.2, m-plane 448.6 nm against
+465.1 / 457.2 / 452.8 / 452.5), so it is the choice for comparing with SiLENSe results of that era.</li>
 </ul>
 <h3>Polarization (III-nitrides)</h3>
 <p>The growth direction makes an angle θ with [0001]: θ = 0° is Ga-polar c-plane, 180° is N-polar, 90° is nonpolar (m- or a-plane),

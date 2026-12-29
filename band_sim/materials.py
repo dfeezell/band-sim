@@ -479,13 +479,16 @@ YAN2014 = {"AlN": dict(a1=-4.36, a2=-12.35, D3=9.17, D4=-3.72, D5=-2.93, D6=-4.5
            "GaN": dict(a1=-6.07, a2=-8.88, D3=5.38, D4=-2.69, D5=-2.56, D6=-3.88),
            "InN": dict(a1=-3.64, a2=-4.58, D3=2.68, D4=-1.78, D5=-2.07, D6=-3.02)}
 YAN2014_BOW = {frozenset(("InN", "GaN")): 2.0}
+# Chuang & Chang, PRB 54, 2491 (1996), Table III: isotropic conduction-band deformation potential a_cz = a_ct = a_c = a/2
+# (GaN, a = -8.16 eV), applied to all binaries; valence band (D1-D6) and gaps stay VM2003
+CC1996_AC = -4.08
 _NITRIDE_SET = ["vm2003"]          # set by structure.build for the duration of one build
 
 
 class nitride_set:
     """with nitride_set("yan2014"): ... builds nitride alloys from the Yan 2014 deformation potentials and bowing."""
     def __init__(self, name):
-        self.name = name if name == "yan2014" else "vm2003"
+        self.name = name if name in ("yan2014", "cc1996") else "vm2003"
     def __enter__(self):
         self.prev = _NITRIDE_SET[0]; _NITRIDE_SET[0] = self.name
     def __exit__(self, *a):
@@ -497,6 +500,8 @@ def _wz_binary_T(name, T):
     p = {k: b[k] for k in _WZ_LINEAR}
     if _NITRIDE_SET[0] == "yan2014":
         p.update(YAN2014.get(name, {}))
+    elif _NITRIDE_SET[0] == "cc1996" and "D1" in p:
+        p["a1"] = CC1996_AC - p["D1"]; p["a2"] = CC1996_AC - p["D2"]     # a_cz = a1 + D1 = a_ct = a2 + D2 = a_c
     p["Eg"] = varshni(b["Eg0"], b["alpha"], b["beta"], T)
     return p
 

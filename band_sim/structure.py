@@ -138,7 +138,7 @@ def _build(d, refine, hq, design):
     use_pz = bool(pol.get("piezo", True))
     shear_factor = 1.0 if pol.get("shear") == "romanov2006" else 2.0
     band_strain = bool(pol.get("band_strain", True))
-    strain_set = pol.get("strain_set") if pol.get("strain_set") in ("hydrostatic", "yan2014") else "vm2003"
+    strain_set = pol.get("strain_set") if pol.get("strain_set") in ("hydrostatic", "yan2014", "cc1996") else "vm2003"
     if band_strain and strain_set == "hydrostatic":
         band_strain = "hydrostatic"                 # truthy: shifts on, one conduction-band deformation potential
     hole_kp = bool((design.get("quantum") or {}).get("hole_kp", False))

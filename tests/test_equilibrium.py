@@ -159,6 +159,23 @@ def test_yan2014_strain_set():
     assert M._NITRIDE_SET[0] == "vm2003"
 
 
+def test_cc1996_strain_set():
+    """strain_set 'cc1996': a_cz = a_ct = -4.08 eV for every binary (Chuang & Chang 1996), VM2003 valence band and gap."""
+    with M.nitride_set("cc1996"):
+        m = M.alloy("InGaN", 0.23)
+    v = M.alloy("InGaN", 0.23)
+    assert m["a1"] + m["D1"] == pytest.approx(-4.08) and m["a2"] + m["D2"] == pytest.approx(-4.08)
+    assert all(m[k] == v[k] for k in ("D1", "D2", "D3", "D4", "D5", "D6", "Eg"))
+    d = dict(stack=[dict(kind="layer", material="GaN", thickness=20), dict(kind="layer", material="InGaN", x=0.23, thickness=3)],
+             orientation=dict(theta=90))
+    ec = {}
+    for s in ("vm2003", "cc1996"):
+        d["polarization"] = dict(strain_set=s)
+        ec[s] = json.loads(api.layer_properties(d))["layers"][1]["Eg"]
+    assert ec["cc1996"] < ec["vm2003"] - 0.05          # m-plane strained gap narrower (VM2003 InN a_ct = +1.0 eV)
+    assert M._NITRIDE_SET[0] == "vm2003"
+
+
 def test_miller_angles():
     ca = M.WZ["GaN"]["c"] / M.WZ["GaN"]["a"]
     assert S.miller_angle(1, 0, 1, ca) == pytest.approx(62.0, abs=0.2)

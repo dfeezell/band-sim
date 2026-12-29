@@ -691,7 +691,7 @@ def test_shear_convention(app):
     pos = """() => ['plot-bands', 'plot-field', 'plot-carriers', 'plot-rho'].map(id => { const r = document.querySelector('#' + id + ' .nsewdrag').getBoundingClientRect(); return [r.top, r.left, r.width, r.height].map(Math.round); })"""
     p0 = app.pg.evaluate(pos)
     for sel, v in (("#g-polset", "karpov2007"), ("#g-shear", "romanov2006"), ("#g-cbstrain", "hydrostatic"),
-                   ("#g-polset", "prodhomme2013"), ("#g-cbstrain", "yan2014"), ("#g-cbstrain", "vm2003")):
+                   ("#g-polset", "prodhomme2013"), ("#g-cbstrain", "yan2014"), ("#g-cbstrain", "cc1996"), ("#g-cbstrain", "vm2003")):
         app.mark(); app.pg.select_option(sel, v); app.wait_solved()
         assert app.pg.evaluate(pos) == p0, f"plots moved after {sel} = {v}"
     app.mark(); app.pg.select_option("#g-polset", "karpov2007"); app.wait_solved()     # this set warns on tilted planes
