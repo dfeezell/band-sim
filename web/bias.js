@@ -104,6 +104,14 @@ function biPlot() {
       lay.yaxis.dtick = hi - lo > 9 ? 2 : 1;
     }
     lay.legend = { ...lay.legend, x: 0.01, xanchor: "left" };
+  } else {
+    // linear J: put the legend in the top corner away from the largest current, so it never covers the steep part of the curve
+    const pts = tr.flatMap((t) => (t.x || []).map((x, i) => [x, Math.abs(t.y[i] || 0)]));
+    if (pts.length) {
+      const xs = pts.map((q) => q[0]), mid = 0.5 * (Math.min(...xs) + Math.max(...xs));
+      const peak = pts.reduce((m, q) => (q[1] > m[1] ? q : m), pts[0]);
+      if (peak[0] > mid) lay.legend = { ...lay.legend, x: 0.01, xanchor: "left" };
+    }
   }
   const el = $("#plot-iv");
   Plotly.react(el, tr, lay, PCFG).then(() => {

@@ -712,6 +712,10 @@ def test_bias_tab(app):
     J = app.pg.evaluate("BI.pts.map(p => p.J)")
     assert len(J) == 11 and J[0] == 0 and all(b > a for a, b in zip(J[1:], J[2:])) and J[-1] > 1e-3
     probs = app.check("bias tab")
+    # linear J: legend sits in the top-left corner, away from the steep forward-bias current
+    app.pg.uncheck("#bi-log"); app.pg.wait_for_timeout(300)
+    assert app.pg.evaluate("document.getElementById('plot-iv').layout.legend.xanchor") == "left"
+    app.pg.check("#bi-log"); app.pg.wait_for_timeout(300)
     # choose the 0.5 V point
     app.pg.evaluate("BI.sel = 5; biPlot()")
     app.pg.wait_for_timeout(200)
@@ -725,6 +729,7 @@ def test_bias_tab(app):
     app.pg.fill("#props [data-f=mu_p]", "100"); app.pg.press("#props [data-f=mu_p]", "Tab")
     app.pg.wait_for_timeout(200)
     assert app.pg.evaluate("S.design.stack[1].mu_p") == 100
+    app.pg.evaluate("document.querySelector('#props details.tr-sec').open = false; edClose()")   # the opened editor can cover the tabs
     app.tab("bias")
     app.pg.click("#bi-run")
     app.pg.wait_for_function("!BI.running && BI.pts.length === 11", timeout=180000)
