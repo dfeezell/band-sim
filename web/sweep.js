@@ -201,6 +201,7 @@ function swPlot() {
   };
   const el = $("#plot-sweep");
   Plotly.react(el, tr, lay, PCFG).then(() => {
+    setHome(el, lay);
     if (el._swBound) return; el._swBound = true;
     el.on("plotly_click", (ev) => {
       const pt = ev.points && ev.points[0]; if (!pt || !SW.data || SW.running) return;

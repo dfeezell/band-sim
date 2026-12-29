@@ -8,7 +8,7 @@
 <meta name="description" content="Browser-based 1D semiconductor band diagram simulator: heterostructures, pn junctions, quantum wells, III-nitride polarization at any orientation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="web/app.css?v=0.3.28">
+<link rel="stylesheet" href="web/app.css?v=0.3.29">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 </head>
@@ -179,7 +179,7 @@
         <label title="Voltage on the top contact; the bottom contact is grounded. Positive = forward bias for a p-on-n structure.">V from <input type="text" id="bi-from" style="width:60px"></label>
         <label>to <input type="text" id="bi-to" style="width:60px"></label>
         <label>step <input type="text" id="bi-step" style="width:60px"> V</label>
-        <label title="Stop the sweep once the current density exceeds this value">stop at |J| &gt; <input type="text" id="bi-jmax" value="1000" style="width:60px"> A/cm²</label>
+        <label title="Stop the sweep once the current density exceeds this value. A range that crosses 0 V runs from 0 V outward in both directions, so the limit stops only the side that reaches it.">stop at |J| &gt; <input type="text" id="bi-jmax" value="1000" style="width:60px"> A/cm²</label>
         <button class="btn primary" id="bi-run">▶ Run</button>
         <span class="spacer"></span>
         <span class="status" id="bi-status"></span>
@@ -227,11 +227,11 @@
 <div class="loading" id="loading"><div class="spinner"></div><div id="loading-msg">Loading the Python engine (about 10 s the first time)…</div></div>
 <div class="toast" id="toast"></div>
 
-<script src="web/about.js?v=0.3.28"></script>
-<script src="web/stackviz.js?v=0.3.28"></script>
-<script src="web/editor.js?v=0.3.28"></script>
-<script src="web/sweep.js?v=0.3.28"></script>
-<script src="web/bias.js?v=0.3.28"></script>
-<script src="web/app.js?v=0.3.28"></script>
+<script src="web/about.js?v=0.3.29"></script>
+<script src="web/stackviz.js?v=0.3.29"></script>
+<script src="web/editor.js?v=0.3.29"></script>
+<script src="web/sweep.js?v=0.3.29"></script>
+<script src="web/bias.js?v=0.3.29"></script>
+<script src="web/app.js?v=0.3.29"></script>
 </body>
 </html>

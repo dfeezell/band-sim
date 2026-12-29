@@ -351,7 +351,14 @@ function addPlotBar(el, csvFn) {
   $(".pb[data-pb=zoom]", bar).classList.add("on");
   el.addEventListener("dblclick", () => resetPlot(el));
 }
+/** Record a plot's home view (Reset / double-click) from the layout it was drawn with: fixed ranges stay, the rest autorange. */
+function setHome(el, lay) {
+  el._home = {};
+  for (const ax of Object.keys(el._fullLayout || {}).filter((a) => /^[xy]axis\d*$/.test(a)))
+    el._home[ax] = lay[ax] && Array.isArray(lay[ax].range) ? lay[ax].range.slice() : null;
+}
 function resetPlot(el) {
+  if (!el._home && el._fullLayout) setHome(el, {});
   const home = el._home; if (!home) return;
   const upd = {};
   for (const [ax, r] of Object.entries(home)) { if (r) { upd[`${ax}.range`] = r.slice(); upd[`${ax}.autorange`] = false; } else upd[`${ax}.autorange`] = true; }

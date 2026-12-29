@@ -38,18 +38,29 @@ async function biRun() {
     (BI.info.notes || []).forEach((m) => toast(m, true));
     BI.pts = []; BI.sel = -1;
     biTable();
-    // ramp from 0 V to the first voltage without recording, then sweep
-    for (let i = 0; i < Vs.length && !BI.stop; i++) {
-      $("#bi-status").textContent = `V = ${Vs[i]} V (${i + 1} of ${Vs.length})…`;
-      await new Promise((r) => setTimeout(r, 0));
-      let pt;
-      try { pt = call("bias_step", Vs[i]); }
-      catch (e) { $("#bi-status").textContent = `Stopped: ${e.message}`; break; }
-      if (gen !== BI.gen) return;
-      BI.pts.push(pt); BI.sel = BI.pts.length - 1;
-      if (i % 3 === 2 || i === Vs.length - 1) biPlot();
-      if (isFinite(jmax) && jmax > 0 && Math.abs(pt.J) > jmax) { $("#bi-status").textContent = `Stopped at |J| > ${jmax} A/cm²`; break; }
+    // a range that crosses 0 V runs as two branches out from 0 V (each from a fresh zero-bias solve), so the current
+    // limit stops only the side that reaches it; each branch ramps from 0 V to its first voltage without recording
+    const branches = Vs[0] * Vs[Vs.length - 1] < 0
+      ? [Vs.filter((v) => v * Vs[Vs.length - 1] >= 0), Vs.filter((v) => v * Vs[Vs.length - 1] < 0).reverse()]
+      : [Vs];
+    const hit = [];
+    for (let b = 0; b < branches.length && !BI.stop; b++) {
+      if (b > 0) { $("#bi-status").textContent = "Solving zero bias…"; await new Promise((r) => setTimeout(r, 0));
+                   call("bias_begin", JSON.stringify(S.design)); if (gen !== BI.gen) return; }
+      const Vb = branches[b];
+      for (let i = 0; i < Vb.length && !BI.stop; i++) {
+        $("#bi-status").textContent = `V = ${Vb[i]} V (${BI.pts.length + 1} of ${Vs.length})…`;
+        await new Promise((r) => setTimeout(r, 0));
+        let pt;
+        try { pt = call("bias_step", Vb[i]); }
+        catch (e) { hit.push(e.message); break; }
+        if (gen !== BI.gen) return;
+        BI.pts.push(pt); BI.pts.sort((p, q) => p.V - q.V); BI.sel = BI.pts.indexOf(pt);
+        if (i % 3 === 2 || i === Vb.length - 1) biPlot();
+        if (isFinite(jmax) && jmax > 0 && Math.abs(pt.J) > jmax) { hit.push(`|J| > ${jmax} A/cm² at ${pt.V} V`); break; }
+      }
     }
+    if (hit.length) $("#bi-status").textContent = `Stopped: ${hit.join("; ")}`;
     biPlot();
     if (!/^Stopped/.test($("#bi-status").textContent))
       $("#bi-status").textContent = `${BI.pts.length} points in ${((performance.now() - t0) / 1000).toFixed(1)} s` + (BI.stop ? " (stopped)" : "");
@@ -115,6 +126,7 @@ function biPlot() {
   }
   const el = $("#plot-iv");
   Plotly.react(el, tr, lay, PCFG).then(() => {
+    setHome(el, lay);
     if (el._biBound) return; el._biBound = true;
     el.on("plotly_click", (ev) => {
       const p = ev.points && ev.points[0]; if (!p) return;
@@ -138,7 +150,7 @@ function biProfiles() {
   const lb = biLayout("Energy (eV)", xt); biShade(lb, sc);
   lb.annotations.push({ xref: "paper", yref: "paper", x: 0.01, y: 0.99, xanchor: "left", yanchor: "top", showarrow: false,
     text: `V = ${fmt(p.V, 3)} V${p.Vd !== undefined && Math.abs(p.Vd - p.V) > 5e-4 ? ` (device ${fmt(p.Vd, 3)} V)` : ""}, J = ${fmt(p.J, 3)} A/cm²`, font: { size: 12, color: "#495057" }, bgcolor: "rgba(255,255,255,0.8)" });
-  Plotly.react($("#plot-bias-bands"), tb, lb, PCFG);
+  Plotly.react($("#plot-bias-bands"), tb, lb, PCFG).then(() => setHome($("#plot-bias-bands"), lb));
   const pos = (a) => a.map((v) => (v > 0 ? v : null));
   const tc = [
     { x, y: pos(p.n), name: "n", line: { color: BI_COL.n, width: 2 } },
@@ -158,7 +170,7 @@ function biProfiles() {
   const dy = decades([p.n, p.p]), dr = decades([p.R]);
   if (dy) Object.assign(lc.yaxis, dy);
   if (dr) Object.assign(lc.yaxis2, dr);
-  Plotly.react($("#plot-bias-carriers"), tc, lc, PCFG);
+  Plotly.react($("#plot-bias-carriers"), tc, lc, PCFG).then(() => setHome($("#plot-bias-carriers"), lc));
 }
 
 function biTable() {

@@ -358,6 +358,31 @@ def test_save_and_reopen(app, tmp_path):
     assert not probs and not app.errors, probs + app.errors
 
 
+def _view_tools(app, pid):
+    """Zoom in, Pan/Zoom mode, Reset and double-click on one plot: Reset and double-click return to the drawn view."""
+    card = app.pg.locator(f".card:has(#{pid})").first
+    rng = lambda: app.pg.evaluate(f"(() => {{ const L = document.getElementById('{pid}')._fullLayout; return ['xaxis', 'yaxis'].map(a => L[a].range.map(v => +(+v).toPrecision(6))); }})()")
+    probs = []
+    r0 = rng()
+    for how in ("reset", "dblclick"):
+        card.locator("[data-pb=in]").click(); app.pg.wait_for_timeout(250)
+        if rng() == r0:
+            probs.append(f"{pid}: zoom in did not change the axes")
+        if how == "reset":
+            card.locator("[data-pb=reset]").click()
+        else:
+            app.pg.dispatch_event(f"#{pid}", "dblclick")
+        app.pg.wait_for_timeout(300)
+        r1 = rng()   # equal to the drawn view within 0.5% of each axis span (autorange padding can shift by a pixel)
+        if any(abs(a - b) > 5e-3 * abs(s[1] - s[0]) for q, s in zip(r1, r0) for a, b in zip(q, s)):
+            probs.append(f"{pid}: {how} gave {rng()} instead of {r0}")
+    for mode in ("pan", "zoom"):
+        card.locator(f"[data-pb={mode}]").click(); app.pg.wait_for_timeout(100)
+        if app.pg.evaluate(f"document.getElementById('{pid}')._fullLayout.dragmode") != mode:
+            probs.append(f"{pid}: {mode} button did not set the drag mode")
+    return probs
+
+
 def test_exports(app):
     """Every CSV export (menu and plot bars), plus the PNG and SVG buttons."""
     probs = []
@@ -369,6 +394,7 @@ def test_exports(app):
         btn = app.pg.locator(f"#{pid}").locator("xpath=..").locator("[data-pb=csv]")
         name, text = app.download(lambda: btn.click())
         probs += _check_csv(f"{pid} CSV ({name})", text)
+        probs += _view_tools(app, pid)
     for k in ("png", "svg"):
         btn = app.pg.locator("#plot-bands").locator("xpath=..").locator(f"[data-pb={k}]")
         with app.pg.expect_download() as d:
@@ -382,12 +408,14 @@ def test_exports(app):
     btn = app.pg.locator("#plot-sweep").locator("xpath=..").locator("[data-pb=csv]")
     name, text = app.download(lambda: btn.click())
     probs += _check_csv(f"sweep CSV ({name})", text)
+    probs += _view_tools(app, "plot-sweep")
     app.tab("materials")
     app.pg.select_option("#m-mat", app.pg.evaluate("Object.keys(S.mat).find(k => S.mat[k].ncomp >= 1)"))
     app.pg.wait_for_timeout(300)
     btn = app.pg.locator("#plot-mat").locator("xpath=..").locator("[data-pb=csv]")
     name, text = app.download(lambda: btn.click())
     probs += _check_csv(f"materials CSV ({name})", text)
+    probs += _view_tools(app, "plot-mat")
     assert not probs and not app.errors, "\n".join(probs + app.errors)
 
 
@@ -712,6 +740,16 @@ def test_bias_tab(app):
     J = app.pg.evaluate("BI.pts.map(p => p.J)")
     assert len(J) == 11 and J[0] == 0 and all(b > a for a, b in zip(J[1:], J[2:])) and J[-1] > 1e-3
     probs = app.check("bias tab")
+    # a range across 0 V runs out from 0 V both ways; the current limit stops only the side that reaches it
+    app.pg.fill("#bi-from", "-0.3"); app.pg.fill("#bi-to", "1.0"); app.pg.fill("#bi-jmax", "1e-6")
+    app.pg.click("#bi-run")
+    app.pg.wait_for_function("!BI.running && BI.pts.length > 0", timeout=180000)
+    V2 = app.pg.evaluate("BI.pts.map(p => p.V)")
+    assert V2 == sorted(V2) and V2[:4] == [-0.3, -0.2, -0.1, 0] and V2[-1] < 1.0, V2
+    assert "Stopped: |J| >" in app.pg.text_content("#bi-status")
+    app.pg.fill("#bi-from", "0"); app.pg.fill("#bi-jmax", "10000")
+    app.pg.click("#bi-run")
+    app.pg.wait_for_function("!BI.running && BI.pts.length === 11", timeout=180000)
     # linear J: legend sits in the top-left corner, away from the steep forward-bias current
     app.pg.uncheck("#bi-log"); app.pg.wait_for_timeout(300)
     assert app.pg.evaluate("document.getElementById('plot-iv').layout.legend.xanchor") == "left"
@@ -723,6 +761,8 @@ def test_bias_tab(app):
     assert "V = 0.5 V" in ann, ann
     name, text = app.download(lambda: app.pg.click("#plot-iv ~ * [data-pb=csv], .card:has(#plot-iv) [data-pb=csv]"))
     assert name.endswith("_iv.csv") and len(text.strip().splitlines()) == 12
+    for pid in ("plot-iv", "plot-bias-bands", "plot-bias-carriers"):
+        probs += _view_tools(app, pid)
     # transport override in the layer editor changes the current
     app.select_layer("1")
     app.pg.evaluate("document.querySelector('#props details.tr-sec').open = true")
