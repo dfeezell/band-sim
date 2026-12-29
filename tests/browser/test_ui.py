@@ -735,6 +735,18 @@ def test_bias_tab(app):
     app.pg.wait_for_function("!BI.running && BI.pts.length === 11", timeout=180000)
     J2 = app.pg.evaluate("BI.pts.map(p => p.J)")
     assert J2[-1] < J[-1], "lower hole mobility should lower the diode current"
+    # contact resistance: stored with the design, lowers the current, band diagram labelled with the device voltage
+    app.mark(); app.pg.fill("#bi-rct", "0.001"); app.pg.press("#bi-rct", "Tab"); app.wait_solved()
+    assert app.pg.evaluate("S.design.bias.rc_top") == 0.001
+    app.tab("bias"); app.pg.click("#bi-run")
+    app.pg.wait_for_function("!BI.running && BI.pts.length === 11", timeout=180000)
+    J3 = app.pg.evaluate("BI.pts.map(p => p.J)")
+    assert J3[-1] < J2[-1] and app.pg.evaluate("BI.pts[10].Vd") < 1.0
+    app.pg.evaluate("BI.sel = 10; biPlot()"); app.pg.wait_for_timeout(200)
+    assert "device" in app.pg.evaluate("document.getElementById('plot-bias-bands').layout.annotations.map(a => a.text).join(' ')")
+    app.pg.click("#tabs button[data-tab=bands]")
+    app.mark(); app.pg.keyboard.press("Control+z"); app.wait_solved()
+    assert app.pg.input_value("#bi-rct") == "" and not app.pg.evaluate("S.design.bias && S.design.bias.rc_top")
     # thermionic emission and tunnelling switches: stored in the design, used by the run, kept by undo
     app.load("gaas_algaas_heterojunction.band.json")
     app.tab("bias")

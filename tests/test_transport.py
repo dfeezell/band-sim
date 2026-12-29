@@ -108,6 +108,24 @@ def test_api_bias_reports_iv():
     assert pt["Fp"][0] == pytest.approx(-1.0, abs=0.02)     # p side at -qV
 
 
+def test_series_and_contact_resistance():
+    """bias.rc_top/rc_bottom/r_series (ohm cm^2): the applied voltage is the device voltage plus J times their sum;
+    zero resistance leaves the I-V unchanged; the device point equals the zero-resistance solution at Vd."""
+    d = _load("gaas_pn_junction")
+    V = [0.8, 1.1, 1.3, 1.6]
+    r0 = api.bias(d, V)
+    d["bias"] = dict(rc_top=0.0, rc_bottom=0.0, r_series=0.0)
+    assert [p["J"] for p in api.bias(d, V)["points"]] == [p["J"] for p in r0["points"]]
+    d["bias"] = dict(rc_top=1e-3, rc_bottom=1e-4, r_series=4e-4)
+    r = api.bias(d, V)
+    for p in r["points"]:
+        assert p["Vd"] + 1.5e-3 * p["J"] == pytest.approx(p["V"], abs=1e-3)
+    assert r["points"][-1]["J"] < 0.05 * r0["points"][-1]["J"] and r["points"][-1]["Vd"] < 1.25
+    d.pop("bias")
+    rd = api.bias(d, [r["points"][-1]["Vd"]])
+    assert rd["points"][0]["J"] == pytest.approx(r["points"][-1]["J"], rel=0.02)
+
+
 def test_reverse_bias_saturates():
     r = api.bias(_load("gaas_pn_junction"), [-0.5, -1.0, -2.0])
     J = np.array(r["J"])

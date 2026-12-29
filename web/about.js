@@ -213,6 +213,14 @@ the LED examples sweep 0–4 V in 5–30 s instead of up to many minutes. Agains
 the same current for the m-plane LED (within 9 %) and 0.24–0.65× for the c-plane and semipolar LEDs. Against the exact
 quantum current: 5–10 nm AlGaAs barriers 1.7–2.2×; it misses tunneling through a whole thin barrier (0.03× for 3 nm
 Al<sub>0.2</sub>GaN in GaN), so the app warns for barriers under 5 nm, where the full model should be used.</li>
+<li><b>Contact and series resistance</b> (Bias tab: R<sub>c</sub> top, bottom and R<sub>s</sub>, Ω·cm², blank = 0): the ideal contacts
+of the 1D model add no resistance, and the doped layers are only a few hundred nm thick, so past flat band the current rises almost without
+limit (an m-plane LED passes 10³–10⁴ A/cm² at 3.25–3.5 V) and the extra voltage tilts the active region beyond flat band. In a real device
+the p-contact, current spreading and the lateral path through the n-layer take that voltage. With R = R<sub>c,top</sub> + R<sub>c,bottom</sub>
++ R<sub>s</sub>, each applied voltage V is split as V = V<sub>d</sub> + J R: the device voltage V<sub>d</sub> is found by a safeguarded
+Newton–secant iteration on the monotonic V<sub>d</sub> + J(V<sub>d</sub>) R − V, each trial a full device solve. The I–V is plotted against V,
+and the band diagram is the device at V<sub>d</sub> (labelled “device … V”). Typical values: p-GaN contacts 10⁻⁴–10⁻³ Ω·cm²,
+n-contacts about 10⁻⁵ Ω·cm²; for a device of area A, a lumped resistance R<sub>Ω</sub> is R<sub>s</sub> = R<sub>Ω</sub>A.</li>
 <li><b>Nitride LEDs:</b> with thermionic emission the polarization spikes at each well/barrier interface hold back electrons
 and holes (about 0.1–0.3 eV of quasi-Fermi-level drop each). The c-plane LED example at 3.4 / 3.6 V passes 0.6 / 10 A/cm²
 with drift-diffusion only, 2×10⁻⁵ / 7×10⁻⁴ with thermionic emission only, and 0.11 / 1.3 with both switches. Drift-diffusion

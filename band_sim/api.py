@@ -15,7 +15,7 @@ from .materials import VACUUM_VM
 from .poisson import solve
 from . import quantum as QM
 
-VERSION = "0.3.25"
+VERSION = "0.3.26"
 
 
 def _clean(v):
@@ -591,7 +591,9 @@ def bias_start(design):
         raise RuntimeError("the zero-bias (equilibrium) solution did not converge")
     dev = TR.Device(st)
     z, ok, _ = dev.newton(dev.initial(r["phi"]), 0.0)
-    _BIAS.clear(); _BIAS.update(dev=dev, z=z, V=0.0)
+    b = d.get("bias") or {}
+    rs = sum(max(0.0, float(b.get(k) or 0.0)) for k in ("rc_top", "rc_bottom", "r_series"))   # ohm cm^2
+    _BIAS.clear(); _BIAS.update(dev=dev, z=z, V=0.0, Rs=rs)
     Eg = float(np.max(st["Ec"].min(axis=0) - st["Ev"].max(axis=0)))
     egs = [float(L["mid"]["Eg"]) for L in st["layers"]]
     notes = []
@@ -649,9 +651,49 @@ def _follow_current(dev, z, V0, V, grow=2.0, max_steps=200):
 CC_EARLY_STEP = 4e-3
 
 
+def _jcm2(dev, z, V):
+    """Current density (A/cm^2, positive = forward) of the solution z at device voltage V."""
+    return float(dev._jtop(z[0], V)) * 1e-4
+
+
 def bias_point(V, max_step=0.05):
-    """Ramp the stored run from its present voltage to V (steps <= max_step, halved on failure) and report it."""
-    from . import transport as TR
+    """Report the point at applied voltage V. With series/contact resistance Rs (ohm cm^2) the device voltage Vd solves
+    Vd + Rs J(Vd) = V (safeguarded Newton-secant on the monotonic f(Vd), each trial a ramp of the device)."""
+    Rs = _BIAS.get("Rs", 0.0)
+    V = float(V)
+    if Rs <= 0.0:
+        _ramp(V, max_step)
+        return _report(V)
+    dev = _BIAS["dev"]
+    Vd, J = _BIAS["V"], _jcm2(dev, _BIAS["z"], _BIAS["V"])
+    lo, hi = -np.inf, np.inf                                    # bracket on Vd: f(lo) < 0 < f(hi)
+    G = _BIAS.get("G", 0.0)                                     # dJ/dVd (A/cm^2/V) from the last points
+    for _ in range(60):
+        f = Vd + Rs * J - V
+        if abs(f) < 2e-4:
+            break
+        if f < 0:
+            lo = max(lo, Vd)
+        else:
+            hi = min(hi, Vd)
+        dV = float(np.clip(-f / (1.0 + Rs * max(G, 0.0)), -0.25, 0.25))
+        Vn = Vd + dV
+        if not (lo < Vn < hi):
+            Vn = 0.5 * (lo + hi) if np.isfinite(lo) and np.isfinite(hi) else Vn
+        Vr = _ramp(Vn, max_step)                                 # the ramp may stop past Vn (fold continuation)
+        Jn = _jcm2(dev, _BIAS["z"], Vr)
+        if abs(Vr - Vd) > 1e-9:
+            G = (Jn - J) / (Vr - Vd)
+        Vd, J = Vr, Jn
+    else:
+        raise RuntimeError(f"series resistance: no consistent device voltage found near {V:.3f} V")
+    _BIAS["G"] = G
+    return _report(V)
+
+
+def _ramp(V, max_step=0.05):
+    """Ramp the stored run from its present device voltage to V (steps <= max_step, halved on failure); returns the
+    device voltage reached (past V only after following the current through a fold)."""
     dev, z, V0 = _BIAS["dev"], _BIAS["z"], _BIAS["V"]
     V = float(V)
     step = max_step
@@ -684,10 +726,16 @@ def bias_point(V, max_step=0.05):
                     raise RuntimeError(f"drift-diffusion did not converge near {Vn:.3f} V")
                 z, V0, step = zc, Vc, max_step
     _BIAS.update(z=z, V=V0)
+    return V0
+
+
+def _report(Vapp):
+    dev, z, V0 = _BIAS["dev"], _BIAS["z"], _BIAS["V"]
     o = dev.outputs(z, V0)
     qcm = Q * 1e-4
     to_cm3 = 1e-6
-    return dict(V=V0, J=o["J"] * 1e-4, Ec=o["Ec"], Ev=o["Ev"], Fn=o["Fn"], Fp=o["Fp"],
+    Rs = _BIAS.get("Rs", 0.0)
+    return dict(V=Vapp if Rs > 0 else V0, Vd=V0, J=o["J"] * 1e-4, Ec=o["Ec"], Ev=o["Ev"], Fn=o["Fn"], Fp=o["Fp"],
                 n=o["n"] * to_cm3, p=o["p"] * to_cm3, R=o["R"] * to_cm3,
                 J_srh=o["R_srh"] * qcm, J_rad=o["R_rad"] * qcm, J_aug=o["R_aug"] * qcm)
 

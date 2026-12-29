@@ -137,7 +137,7 @@ function biProfiles() {
   ];
   const lb = biLayout("Energy (eV)", xt); biShade(lb, sc);
   lb.annotations.push({ xref: "paper", yref: "paper", x: 0.01, y: 0.99, xanchor: "left", yanchor: "top", showarrow: false,
-    text: `V = ${fmt(p.V, 3)} V, J = ${fmt(p.J, 3)} A/cm²`, font: { size: 12, color: "#495057" }, bgcolor: "rgba(255,255,255,0.8)" });
+    text: `V = ${fmt(p.V, 3)} V${p.Vd !== undefined && Math.abs(p.Vd - p.V) > 5e-4 ? ` (device ${fmt(p.Vd, 3)} V)` : ""}, J = ${fmt(p.J, 3)} A/cm²`, font: { size: 12, color: "#495057" }, bgcolor: "rgba(255,255,255,0.8)" });
   Plotly.react($("#plot-bias-bands"), tb, lb, PCFG);
   const pos = (a) => a.map((v) => (v > 0 ? v : null));
   const tc = [
@@ -177,7 +177,7 @@ function csvIV() {
 }
 function csvBiasProfile() {
   const p = BI.pts[BI.sel]; if (!p) return toast("Run a bias sweep first.", true);
-  const lines = [csvRow([`V = ${p.V} V`, `J = ${p.J} A/cm2`]), csvRow(["x_nm", "Ec_eV", "Ev_eV", "EFn_eV", "EFp_eV", "n_cm-3", "p_cm-3", "R_cm-3s-1"])];
+  const lines = [csvRow([`V = ${p.V} V`, `V_device = ${p.Vd ?? p.V} V`, `J = ${p.J} A/cm2`]), csvRow(["x_nm", "Ec_eV", "Ev_eV", "EFn_eV", "EFp_eV", "n_cm-3", "p_cm-3", "R_cm-3s-1"])];
   BI.info.x.forEach((x, i) => lines.push(csvRow([x, p.Ec[i], p.Ev[i], p.Fn[i], p.Fp[i], p.n[i], p.p[i], p.R[i]])));
   download(lines.join("\n"), slug() + `_bias_${p.V}V.csv`);
 }

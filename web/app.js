@@ -249,6 +249,8 @@ function initToolbar() {
   g("#bi-te", (el) => (bOf().thermionic = el.checked));
   g("#bi-tun", (el) => (bOf().tunnel = el.checked));
   g("#bi-tunm", (el) => (bOf().tunnel_model = el.value));
+  [["#bi-rct", "rc_top"], ["#bi-rcb", "rc_bottom"], ["#bi-rs", "r_series"]].forEach(([id, k]) =>
+    g(id, (el) => { const v = Math.max(0, parseFloat(el.value) || 0); el.value = v ? String(v) : ""; bOf()[k] = v; }));
   g("#g-q-x0", (el) => (qOf().x0 = Math.max(0, +el.value || 0)));
   g("#g-q-x1", (el) => (qOf().x1 = Math.max(0, +el.value || 0)));
   $("#design-name").addEventListener("blur", () => { const n = $("#design-name").textContent.trim() || "Untitled"; if (n !== S.design.name) { pushHistory(true); S.design.name = n; changed(false); } });
@@ -333,6 +335,7 @@ function syncToolbar() {
   $("#bi-te").checked = !!(d.bias && d.bias.thermionic);
   $("#bi-tun").checked = !!(d.bias && d.bias.tunnel);
   $("#bi-tunm").value = (d.bias && d.bias.tunnel_model) || "full";
+  [["#bi-rct", "rc_top"], ["#bi-rcb", "rc_bottom"], ["#bi-rs", "r_series"]].forEach(([id, k]) => { const v = d.bias && +d.bias[k]; $(id).value = v ? String(v) : ""; });
   $("#g-q-kp-l").style.display = flatLayers().some((l) => S.mat[l.material] && S.mat[l.material].crystal === "wz") ? "" : "none";
   syncZoom(); syncWz();
 }
