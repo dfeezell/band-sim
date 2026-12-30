@@ -316,3 +316,38 @@ def test_full_tunnelling_semipolar_led_fast_and_unchanged():
     assert time.time() - t < 120
     assert J[1] == pytest.approx(29.8, rel=0.02)
     assert J[2] == pytest.approx(490, rel=0.06)
+
+
+# --------------------------------------------------------------------------- band-to-band tunnelling
+def test_btbt_esaki_peak_and_ndr():
+    """GaAs Esaki diode (p++ 1e20 / n++ 5e19): zero current at 0 V, a forward peak of order 1e4 A/cm^2 near 0.1 V,
+    negative differential resistance after it and a valley where the bands no longer overlap."""
+    d = _load("gaas_esaki_diode")
+    J = dict(zip([0.0, 0.05, 0.1, 0.2, 0.3, 0.5], api.bias(d, [0.0, 0.05, 0.1, 0.2, 0.3, 0.5])["J"]))
+    assert J[0.0] == 0.0
+    assert J[0.05] < J[0.1] and 3e3 < J[0.1] < 3e4                # rising to the peak
+    assert J[0.1] > J[0.2] > J[0.3] > 100 * J[0.5]               # negative differential resistance
+    assert J[0.5] < 1.0
+    # reverse bias (Zener): large and growing
+    Jr = api.bias(d, [-0.1, -0.3])["J"]
+    assert Jr[0] < -1e4 and Jr[1] < 3 * Jr[0]
+    # switched off: an ordinary diode (no tunnelling current at 0.1 V)
+    d["bias"] = {}
+    assert abs(api.bias(d, [0.1])["J"][0]) < 1e-3
+
+
+def test_btbt_leaves_ordinary_diode_unchanged():
+    d = _load("gaas_pn_junction")
+    V = [0.6, 1.0, -1.0]
+    J0 = api.bias(d, V)["J"]
+    d["bias"] = dict(btbt=True)
+    assert api.bias(d, V)["J"] == pytest.approx(J0, rel=1e-9)
+
+
+def test_btbt_gan_tunnel_junction():
+    """GaN/InGaN/GaN tunnel junction: Zener current of kA/cm^2 at 1 V reverse (top n positive), and a tiny Esaki peak
+    in forward bias that falls by orders of magnitude (no degenerate p-GaN)."""
+    d = _load("gan_tunnel_junction")
+    J = api.bias(d, [1.0, -0.02, -0.3])["J"]
+    assert 1e3 < J[0] < 3e4
+    assert J[1] < 0 and abs(J[2]) < 1e-2 * abs(J[1])

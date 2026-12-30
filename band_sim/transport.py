@@ -34,7 +34,7 @@ subdivided when Newton fails.
 """
 import numpy as np
 
-from .constants import Q, KB_EV, EPS0, HBAR, H
+from .constants import Q, KB_EV, EPS0, HBAR, H, M0
 from .fermi import fd_half, fd_half_deriv
 from . import poisson as P
 from .materials import INSULATORS
@@ -499,6 +499,150 @@ def _tunnel_supply(geo, F, kT, sgn, N):
 
 
 # --------------------------------------------------------------------------- block tridiagonal solve
+# ------------------------------------------------------------------------------------------- band-to-band tunnelling
+BT_MAX_NM = 30.0         # interband paths longer than this (through the gap) are not counted
+BT_WIN_NM = 5.0          # transverse-momentum window: band edge taken as the extreme within this distance of each end
+BT_T_MIN = 1e-30         # interband transmissions below this are dropped
+BT_SOFT_KT = 3.0         # kT: depth over which a band pocket on an interband path fades in as an end
+
+
+def _btbt(ec, ev, Fn, Fp, mc, mv, h, kT):
+    """Nonlocal band-to-band (interband, Zener/Esaki) tunnelling, direct gap, two-band (Kane) WKB.
+
+    ec: direct (Gamma) conduction-band edge per cell, ev: top valence-band edge (eV, already minus phi); Fn, Fp:
+    quasi-Fermi levels (eV); mc, mv: conduction and light-hole masses (kg; the light hole couples to the conduction
+    band in the two-band model); h: cell sizes (m). For each energy E on a kT/4 grid, a path is a run of cells inside
+    the gap (Ev < E < Ec) with a cell a on one side whose valence band holds states at E (Ev(a) > E) and a cell b on
+    the other whose conduction band does (Ec(b) < E). Through the gap the decay constant is the imaginary branch of
+    the two-band dispersion, kappa^2 = (4 m_r / hbar^2) (Ec - E)(E - Ev) / Eg, m_r = mc mv / (mc + mv), and with
+    transverse momentum k conserved kappa^2 -> kappa^2 + k^2, so T(E, k) = T0(E) exp(-k^2 L), T0 = exp(-2 int kappa),
+    L = int dx / kappa. Summing over k up to k_max, set by the states that exist at E in both bands (from the band
+    edges within BT_WIN_NM of each end), the net current per unit energy is
+
+        j(E) = (q / 4 pi^2 hbar) T0 (1 - exp(-k_max^2 L)) / L [f(E; Fp_a) - f(E; Fn_b)],
+
+    electrons moving from the valence band at a to the conduction band at b (an electron generated at b, a hole at
+    a; negative = recombination, as in a forward-biased Esaki diode). When the bands stop overlapping (k_max -> 0)
+    the current goes to zero: this gives the Esaki peak and the negative differential resistance after it.
+
+    Returns (Ge, Gh, pairs, total): the pair current deposited per cell (A/m^2) at the conduction-band end (Ge) and
+    at the valence-band end (Gh), the path data for the Jacobian (a, b, dJ/dFp_a, dJ/dFn_b), and the total.
+    """
+    N = len(ec)
+    Ge = np.zeros(N); Gh = np.zeros(N)
+    i0, f0 = np.zeros(0, dtype=np.intp), np.zeros(0)
+    empty = (i0, i0, f0, f0, i0, i0, f0, f0, (i0, i0, f0))
+    lo, hi = float(np.min(ec)), float(np.max(ev))
+    if hi - lo < kT / 4:
+        return Ge, Gh, empty, 0.0
+    dE = kT / 4.0
+    k0 = int(np.floor(lo / dE))
+    en = (np.arange(k0, int(np.ceil(hi / dE))) + 0.5) * dE
+    vok = ev[None, :] > en[:, None]
+    cok = ec[None, :] < en[:, None]
+    gap = ~vok & ~cok
+    mr = mc * mv / (mc + mv)
+    eg = np.maximum(ec - ev, 1e-3)
+    dc = np.clip(ec[None, :] - en[:, None], 0.0, None); dv = np.clip(en[:, None] - ev[None, :], 0.0, None)
+    kap = np.sqrt(4.0 * mr[None, :] * Q * dc * dv / eg[None, :]) / HBAR * gap        # 1/m, zero outside the gap
+    # d ln T / d phi_i = -2 h_i d kappa_i / d phi (Ec - E and E - Ev change by -/+ d phi), for the Jacobian
+    with np.errstate(divide="ignore", invalid="ignore"):
+        dlt = np.where(kap > 0, -2.0 * h[None, :] * (4.0 * mr[None, :] * Q / eg[None, :]) * (dc - dv)
+                       / (2.0 * kap * HBAR ** 2), 0.0)
+    kc = np.sqrt(4.0 * mr * Q * kT) / HBAR                                          # floor for int dx / kappa
+    K = np.concatenate((np.zeros((len(en), 1)), np.cumsum(kap * h[None, :], axis=1)), axis=1)
+    Lc = np.concatenate((np.zeros((len(en), 1)), np.cumsum(gap * h[None, :] / np.maximum(kap, kc[None, :]), axis=1)), axis=1)
+    X = np.concatenate(([0.0], np.cumsum(h)))
+    xm = 0.5 * (X[1:] + X[:-1])
+    nw = max(1, int(round(BT_WIN_NM * 1e-9 / float(np.median(h)))))
+    fade = lambda d: np.clip(d / (BT_SOFT_KT * kT), 0.0, 1.0) ** 2 * (3 - 2 * np.clip(d / (BT_SOFT_KT * kT), 0.0, 1.0))
+    # Walk out of every valence-band region (source) through the cells where the valence band holds no states at E;
+    # each conduction-band region met on the way is a destination. A thin region whose band only just crosses E (a
+    # pocket, depth delta) is passed through with weight 1 - s(delta) and ended in with weight s(delta), s a smooth
+    # step over BT_SOFT_KT kT, so a path does not vanish when a well's band dips through E (it would jump).
+    P = []   # (energy index, a, b, direction, weight, ev_ref, ec_ref)
+    for r in range(len(en)):
+        lab = np.where(vok[r], 1, np.where(cok[r], 2, 0))
+        if not (lab == 1).any() or not (lab == 2).any():
+            continue
+        cut = np.flatnonzero(np.diff(lab)) + 1
+        st_ = np.concatenate(([0], cut)); nd_ = np.concatenate((cut, [N]))
+        typ = lab[st_]
+        E = en[r]
+        dep = [float(np.max(ev[s_:e_] - E)) if t == 1 else (float(np.max(E - ec[s_:e_])) if t == 2 else 0.0)
+               for s_, e_, t in zip(st_, nd_, typ)]
+        for gi in np.flatnonzero(typ == 1):
+            for dirn in (1, -1):
+                a = nd_[gi] - 1 if dirn == 1 else st_[gi]
+                cells_src = np.arange(a, a - dirn * nw, -dirn); cells_src = cells_src[(cells_src >= st_[gi]) & (cells_src < nd_[gi])]
+                evr = float(np.max(ev[cells_src]))
+                w = float(fade(dep[gi])) if (st_[gi] > 0 and nd_[gi] < N) else 1.0     # a pocket source counts by its depth
+                g = gi + dirn
+                while 0 <= g < len(typ) and w > 1e-6:
+                    b = st_[g] if dirn == 1 else nd_[g] - 1
+                    if abs(xm[b] - xm[a]) > BT_MAX_NM * 1e-9:
+                        break
+                    if typ[g] == 2:
+                        bulk = (nd_[g] == N or st_[g] == 0)
+                        f = 1.0 if bulk else float(fade(dep[g]))
+                        cells = np.arange(b, b + dirn * nw, dirn); cells = cells[(cells >= st_[g]) & (cells < nd_[g])]
+                        if f > 0:
+                            P.append((r, a, b, dirn, w * f, evr, float(np.min(ec[cells]))))
+                        w *= 1.0 - f
+                    elif typ[g] == 1:
+                        w *= 1.0 - (1.0 if (nd_[g] == N or st_[g] == 0) else float(fade(dep[g])))
+                    g += dirn
+    if not P:
+        return Ge, Gh, empty, 0.0
+    P = np.array(P)
+    ri = P[:, 0].astype(np.intp); a = P[:, 1].astype(np.intp); b = P[:, 2].astype(np.intp)
+    sgn = P[:, 3].astype(np.intp); wt = P[:, 4]; evr = P[:, 5]; ecr = P[:, 6]
+    lo_c = np.minimum(a, b) + 1; hi_c = np.maximum(a, b)         # cells strictly between the ends
+    T0 = np.exp(-2.0 * (K[ri, hi_c] - K[ri, lo_c])) * wt
+    L = np.maximum(Lc[ri, hi_c] - Lc[ri, lo_c], 1e-30)
+    E = en[ri]
+    sel = T0 > BT_T_MIN
+    ri, a, b, sgn, T0, L, E, evr, ecr = ri[sel], a[sel], b[sel], sgn[sel], T0[sel], L[sel], E[sel], evr[sel], ecr[sel]
+    lo_c, hi_c = lo_c[sel], hi_c[sel]
+    if not len(ri):
+        return Ge, Gh, empty, 0.0
+    k2 = np.minimum(2 * mc[b] * np.clip(E - ecr, 0, None), 2 * mv[a] * np.clip(evr - E, 0, None)) * Q / HBAR ** 2
+    tr = T0 * -np.expm1(-k2 * L) / L                                                 # 1/m^2
+    # The turning point lies between the end cell and its inner neighbour (in the gap); the pair is delivered to the end
+    # cell and the next cell out in proportion (weight w at the end cell), and the occupation uses the quasi-Fermi level
+    # interpolated the same way. As the band moves and the end shifts by a cell, w runs to 1 and restarts at 0 one cell
+    # further in, so the current and where it goes change continuously (a plain end-cell deposit jumps).
+    ia = np.clip(a + sgn, 0, N - 1); oa = np.clip(a - sgn, 0, N - 1)
+    ib = np.clip(b - sgn, 0, N - 1); ob = np.clip(b + sgn, 0, N - 1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        wa = np.clip((ev[a] - E) / (ev[a] - ev[ia]), 0.0, 1.0); wb = np.clip((E - ec[b]) / (ec[ib] - ec[b]), 0.0, 1.0)
+    wa = np.where(np.isfinite(wa) & (oa != a), wa, 1.0); wb = np.where(np.isfinite(wb) & (ob != b), wb, 1.0)
+    Fa = wa * Fp[a] + (1 - wa) * Fp[oa]; Fb = wb * Fn[b] + (1 - wb) * Fn[ob]
+    fa = 1.0 / (1.0 + np.exp(np.clip((E - Fa) / kT, -700, 700)))
+    fb = 1.0 / (1.0 + np.exp(np.clip((E - Fb) / kT, -700, 700)))
+    pref = Q / (4 * np.pi ** 2 * HBAR) * dE * Q * tr                                 # A/m^2
+    J = pref * (fa - fb)
+    np.add.at(Ge, b, J * wb); np.add.at(Ge, ob, J * (1 - wb))
+    np.add.at(Gh, a, J * wa); np.add.at(Gh, oa, J * (1 - wa))
+    dFa = pref * fa * (1 - fa) / kT; dFb = -pref * fb * (1 - fb) / kT
+    # Jacobian: one rank-one update per (a, b), with the end weights averaged over its paths (quasi-Newton in the split
+    # between the end cell and its outer neighbour; the residual is exact)
+    u, inv = np.unique(a.astype(np.int64) * N + b, return_inverse=True)
+    acc = lambda v: np.bincount(inv, weights=v, minlength=len(u))
+    sa, sb = acc(dFa), acc(dFb)
+    ga, gb = np.abs(dFa) + 1e-300, np.abs(dFb) + 1e-300
+    wam = acc(ga * wa) / acc(ga); wbm = acc(gb * wb) / acc(gb)
+    first = np.zeros(len(u), dtype=np.intp); first[inv[::-1]] = np.arange(len(inv))[::-1]
+    # potential derivative of each pair current through its transmission, per cell inside the path
+    ln = hi_c - lo_c
+    pi_ = np.repeat(np.arange(len(J)), ln)
+    cell = np.repeat(lo_c, ln) + (np.arange(ln.sum()) - np.repeat(np.cumsum(ln) - ln, ln))
+    val = J[pi_] * dlt[ri[pi_], cell]
+    pairs = ((u // N).astype(np.intp), (u % N).astype(np.intp), sa, sb, oa[first], ob[first], wam, wbm,
+             (inv[pi_], cell, val))
+    return Ge, Gh, pairs, float(J.sum())
+
+
 def _block_cr(A, B, C, d):
     """Block cyclic reduction (vectorized over the blocks of each level): same system as _block_thomas.
     d: (N, 3) or (N, 3, K) for K right-hand sides."""
@@ -596,16 +740,26 @@ class Device:
         # the thermionic flux at each heterointerface times 1 + delta, _tfe_delta), which implies thermionic faces
         self.tfe = bool(bo.get("tunnel", False)) and bo.get("tunnel_model", "full") == "interface"
         # full tunnelling with thermionic faces: the interface model gives each solve its start state (predictor)
-        self.tfe_pred = bool(bo.get("tunnel", False)) and not self.tfe and bool(bo.get("thermionic", False)) and TFE_PREDICT
+        self.tfe_pred = (bool(bo.get("tunnel", False)) and not self.tfe and bool(bo.get("thermionic", False)) and TFE_PREDICT
+                         and not bool(bo.get("btbt", False)))
         self.tfe_on = self.tfe
         self._setup_te()
         self.tunnel = bool(bo.get("tunnel", False)) and not self.tfe
+        # band-to-band (interband) tunnelling, _btbt: direct (Gamma) conduction band to the light-hole (or only) valence band
+        self.btbt = bool(bo.get("btbt", False))
+        self.bpairs = None
+        if self.btbt:
+            vn, hn = list(st["valley_names"]), list(st["hole_names"])
+            ig = vn.index("\u0393") if "\u0393" in vn else int(np.argmin(st["Ec"].min(axis=1)))
+            self.bt_ec0 = st["Ec"][ig]; self.bt_ev0 = st["Ev"].max(axis=0)
+            self.bt_mc = st["mc"][ig] * M0
+            self.bt_mv = (st["mv"][hn.index("lh")] * M0) if "lh" in hn else self.bt_mc     # one hole band: symmetric two-band
         self.chan = None
         self.geo = None
         self.jdrop = 0.0
         self.jlast = 0.0
         # Newton safeguards for the barrier models (see _newton); plain drift-diffusion keeps its original iteration
-        self.robust = self.tunnel or self.te_n is not None or self.te_p is not None
+        self.robust = self.tunnel or self.btbt or self.te_n is not None or self.te_p is not None
         self.lm = 0.0
         self.pin = False
         self.last_ok = None
@@ -804,9 +958,14 @@ class Device:
         Jp_all = np.concatenate(([JpT], Jp, [JpB]))
         Rn = Jn_all[1:] - Jn_all[:-1] - Q * self.h * R
         Rh = Jp_all[1:] - Jp_all[:-1] + Q * self.h * R
+        gbt = 0.0
+        if self.btbt:
+            # interband pairs: an electron generated at the conduction-band end, a hole at the valence-band end
+            Ge, Gh, _, gbt = _btbt(self.bt_ec0 - phi, self.bt_ev0 - phi, Fn, Fp, self.bt_mc, self.bt_mv, self.h, kT)
+            Rn = Rn + Ge; Rh = Rh - Gh
         res = np.column_stack((Rp, Rn, Rh))
         if parts:
-            return res, dict(n=n, p=p, Ndp=ndp, Nam=nam, Jn=Jn_all, Jp=Jp_all, R=R, srh=srh, rad=rad, aug=aug)
+            return res, dict(n=n, p=p, Ndp=ndp, Nam=nam, Jn=Jn_all, Jp=Jp_all, R=R, srh=srh, rad=rad, aug=aug, Gbt=gbt)
         return res
 
     def _contact_carriers(self, V):
@@ -870,6 +1029,9 @@ class Device:
         # equation, columns F_a and F_b), which _newton adds exactly with the Woodbury identity. The dependence of the
         # transmission on the potential inside the barrier is left out of the Jacobian (the residual has it).
         self.tpairs = []
+        self.bpairs = None
+        if self.btbt:
+            self.bpairs = _btbt(self.bt_ec0 - phi, self.bt_ev0 - phi, Fn, Fp, self.bt_mc, self.bt_mv, self.h, kT)[2]
         if self.tunnel:
             tt = self._tunnel_all(phi, Fn, Fp)
             for k, t in ((1, tt[0]), (2, tt[1])):
@@ -1193,13 +1355,26 @@ class Device:
         system T dz = r, whose solution x = T^-1 r is given: (T + U W^T)^-1 r = x - Y (I + W^T Y)^-1 W^T x, Y = T^-1 U.
         Each pair (a, b) of carrier k adds the column u = e(a,k) - e(b,k) (scaled by the row scales) and the row
         w = dj/dF_a e(a,k) + dj/dF_b e(b,k) + sum_i dj/dphi_i e(i,0) over the cells i inside the barrier."""
-        r = sum(len(t[1]) for t in self.tpairs)
+        bp = self.bpairs if (self.btbt and self.bpairs is not None) else None
+        rb = len(bp[0]) if bp is not None else 0
+        r = sum(len(t[1]) for t in self.tpairs) + rb
         if not r:
             return x
         N = B.shape[0]
         U = np.zeros((N, 3, r)); WF = []          # (column, cell, carrier, dja, djb)
         Wphi = np.zeros((r, N))
         c0 = 0
+        if rb:
+            # band-to-band: column e(b, electron) - e(a, hole), row dJ/dFp_a e(a, hole) + dJ/dFn_b e(b, electron)
+            a_, b_, da_, db_, oa_, ob_, wa_, wb_, (pq, pc, pv) = bp
+            c = np.arange(rb)
+            np.add.at(U, (b_, 1, c), wb_ / s[b_, 1]); np.add.at(U, (ob_, 1, c), (1 - wb_) / s[ob_, 1])
+            np.add.at(U, (a_, 2, c), -wa_ / s[a_, 2]); np.add.at(U, (oa_, 2, c), -(1 - wa_) / s[oa_, 2])
+            WB = (c, a_, b_, da_, db_, oa_, ob_, wa_, wb_)
+            c0 = rb
+            WBphi = (pq, pc, pv)
+        else:
+            WB = None
         for k, a, b, dja, djb, (pid, cell, val), wa, wb in self.tpairs:
             c = c0 + np.arange(len(a))
             a2 = np.maximum(a - 1, 0); b2 = np.minimum(b + 1, N - 1)
@@ -1209,8 +1384,16 @@ class Device:
             WF.append((c, a2, b2, k, dja * (1 - wa), djb * (1 - wb)))
             np.add.at(Wphi, (c0 + pid, cell), val)
             c0 += len(a)
+        if WB is not None:
+            np.add.at(Wphi, WBphi[:2], WBphi[2])
         Y = _block_cr(A, B, C, U)
         Wy = Wphi @ Y[:, 0, :]; Wx = Wphi @ x[:, 0]
+        if WB is not None:
+            c, a_, b_, da_, db_, oa_, ob_, wa_, wb_ = WB
+            ya = wa_[:, None] * Y[a_, 2] + (1 - wa_)[:, None] * Y[oa_, 2]
+            yb = wb_[:, None] * Y[b_, 1] + (1 - wb_)[:, None] * Y[ob_, 1]
+            Wy[c] += da_[:, None] * ya + db_[:, None] * yb
+            Wx[c] += da_ * (wa_ * x[a_, 2] + (1 - wa_) * x[oa_, 2]) + db_ * (wb_ * x[b_, 1] + (1 - wb_) * x[ob_, 1])
         for c, a, b, k, da, db in WF:
             Wy[c] += da[:, None] * Y[a, k] + db[:, None] * Y[b, k]
             Wx[c] += da * x[a, k] + db * x[b, k]
@@ -1253,6 +1436,9 @@ class Device:
             s = np.max(np.abs(B), axis=2)
             for k, a, b, dja, djb, *_ in getattr(self, "tpairs", ()) if self.tunnel else ():
                 np.maximum.at(s[:, k], a, np.abs(dja)); np.maximum.at(s[:, k], b, np.abs(djb))
+            if self.btbt and self.bpairs is not None and len(self.bpairs[0]):
+                a_, b_, da_, db_ = self.bpairs[:4]
+                np.maximum.at(s[:, 2], a_, np.abs(da_)); np.maximum.at(s[:, 1], b_, np.abs(db_))
             s = np.maximum(s, 1e-300)
             # Also converged when Poisson holds to 0.1 uV (residual / its largest derivative) and every continuity
             # equation balances to 1e-6 of the largest current plus J_CELL. Needed with tunnelling, whose Jacobian is
@@ -1282,7 +1468,7 @@ class Device:
                     ab = parts[key] < 1e6
                     A[ab, k, :] = 0.0; B[ab, k, :] = 0.0; C[ab, k, :] = 0.0; B[ab, k, k] = 1.0; rhs[ab, k] = 0.0
             dz = _block_cr(A, B, C, rhs)
-            if self.tunnel:
+            if self.tunnel or self.btbt:
                 dz = self._woodbury(A, B, C, s, dz)
             dV = 0.0
             if cc:
@@ -1291,7 +1477,7 @@ class Device:
                 dv = 1e-6
                 rV = (self.residual(z, V + dv) - R) / dv
                 y = _block_cr(A, B, C, rV / s)
-                if self.tunnel:
+                if self.tunnel or self.btbt:
                     y = self._woodbury(A, B, C, s, y)
                 j0 = self._jtop(z[0], V)
                 gz = np.array([(self._jtop(z[0] + dv * e, V) - j0) / dv for e in np.eye(3)])
@@ -1361,7 +1547,7 @@ def terminal_current(d, h):
     a majority-carrier current at a contact is the small difference of large drift and diffusion terms. When both
     contacts have the same majority carrier (unipolar devices) that carrier's current is the device current."""
     n, p, Jn, Jp = d["n"], d["p"], d["Jn"], d["Jp"]
-    IR = Q * float(np.sum(d["R"] * h))
+    IR = Q * float(np.sum(d["R"] * h)) - float(d.get("Gbt", 0.0))     # band-to-band pairs are generation
     ptop, pbot = p[0] > n[0], p[-1] > n[-1]
     if ptop and not pbot:
         return float(Jn[0] + Jp[-1] + IR)

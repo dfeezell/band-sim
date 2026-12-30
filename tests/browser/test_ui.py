@@ -815,6 +815,21 @@ def test_bias_tab(app):
     app.pg.wait_for_function("!BI.running && BI.pts.length === 3", timeout=180000)
     app.mark(); app.pg.keyboard.press("Control+z"); app.wait_solved()
     assert app.pg.input_value("#bi-tunm") == "full"
+    # band-to-band: the Esaki diode example opens with the switch on; a sweep shows the peak and the negative
+    # differential resistance; unticking it is stored and undone
+    app.load("gaas_esaki_diode.band.json")
+    app.tab("bias")
+    assert app.pg.is_checked("#bi-btbt")
+    app.pg.fill("#bi-from", "0"); app.pg.fill("#bi-to", "0.5"); app.pg.fill("#bi-step", "0.1")
+    app.pg.click("#bi-run")
+    app.pg.wait_for_function("!BI.running && BI.pts.length === 6", timeout=180000)
+    Je = app.pg.evaluate("BI.pts.map(p => p.J)")
+    assert Je[1] > 1e3 and Je[1] > Je[3] > Je[5], Je
+    app.mark(); app.pg.uncheck("#bi-btbt"); app.wait_solved()
+    assert app.pg.evaluate("S.design.bias.btbt") is False
+    app.pg.click("#tabs button[data-tab=bands]")
+    app.mark(); app.pg.keyboard.press("Control+z"); app.wait_solved()
+    assert app.pg.is_checked("#bi-btbt")
     # a MOS structure is refused with a message, not an error
     app.load("si_mos_inversion.band.json")
     assert app.pg.evaluate("BI.pts.length") == 0

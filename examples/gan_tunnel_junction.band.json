@@ -1,5 +1,5 @@
 {
- "name": "GaN/InGaN/GaN tunnel junction (equilibrium)",
+ "name": "GaN/InGaN/GaN tunnel junction",
  "temperature": 300,
  "substrate": {
   "material": "GaN",
@@ -98,5 +98,8 @@
  "view": {
   "xmin": 60,
   "xmax": 160
+ },
+ "bias": {
+  "btbt": true
  }
 }

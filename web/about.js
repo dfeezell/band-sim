@@ -8,7 +8,7 @@ Everything runs in your browser: the physics engine is Python (numpy) running in
 <p><b>This is version ${"0.3"}:</b> the self-consistent Poisson solution at thermal equilibrium, with optional
 Schrödinger–Poisson quantization of wells, 2DEGs and inversion layers, and (step 3) a drift-diffusion
 solver for applied bias in the <i>Bias (I–V)</i> tab, with optional thermionic emission at heterointerfaces and tunneling
-through barriers. Coming next: quantum states under bias and band-to-band tunneling.</p>
+through barriers, and band-to-band (Zener/Esaki) tunneling for tunnel junctions. Coming next: quantum states under bias.</p>
 
 <h2>How to use it</h2>
 <ul>
@@ -202,8 +202,24 @@ steep, very conductive ramp and lets too much current over it: for n⁺GaAs / 5 
 classical turning points. The current is added to drift-diffusion (thermionic emission handles energies above the barrier).
 Checks: rectangular barriers within 2 % of the exact transfer-matrix current, triangular (field-tilted) barriers within
 2–9 %, and the GaAs/AlGaAs barrier above within 10 % of the full quantum current with both switches on. Only intraband
-tunneling (electrons through conduction-band barriers, holes through valence-band barriers): no band-to-band (Zener)
-tunneling yet, so tunnel junctions do not conduct.</li>
+tunneling (electrons through conduction-band barriers, holes through valence-band barriers); band-to-band tunneling
+is the next switch.</li>
+<li><b>Band-to-band tunneling</b> (Bias tab switch <i>Band-to-band</i>): electrons tunnel through the gap between the valence
+band on one side and the conduction band on the other. For each energy E (kT/4 grid) a path runs from a cell whose valence band
+holds states at E to a cell whose conduction band does, through cells where Ev &lt; E &lt; Ec. The decay constant is the imaginary
+branch of the two-band (Kane) dispersion, κ² = (4m<sub>r</sub>/ħ²)(E<sub>c</sub> − E)(E − E<sub>v</sub>)/E<sub>g</sub>, with
+m<sub>r</sub> the reduced mass of the Γ conduction band and the light hole (a single nitride hole band: m<sub>r</sub> = m<sub>e</sub>/2).
+Transverse momentum k is conserved, κ² → κ² + k², so T(E,k) = T₀ e<sup>−k²L</sup>, T₀ = e<sup>−2∫κ</sup>, L = ∫dx/κ, and summing k
+up to the states that exist at E in both bands gives the current per energy (q/4π²ħ) T₀ (1 − e<sup>−k²<sub>max</sub>L</sup>)/L
+[f(E; E<sub>Fp</sub>) − f(E; E<sub>Fn</sub>)], an electron generated at the conduction-band end and a hole at the valence-band end.
+When the filled and empty states stop overlapping, k<sub>max</sub> → 0 and the current vanishes: the Esaki peak and the negative
+differential resistance after it. Band pockets on a path (a well whose band just crosses E) fade in as path ends over 3 kT, so
+no path appears or vanishes with a jump. Direct gap only (phonon-assisted tunneling in Si/Ge is not included); no trap-assisted
+(excess) valley current. Checks: GaAs p⁺⁺ 10²⁰/n⁺⁺ 5×10¹⁹ Esaki diode peak 8.5 kA/cm² at 0.1 V, valley near 0.5 V (measured GaAs
+tunnel diodes of this doping peak at 10³–10⁴ A/cm²); the N-polar GaN/In<sub>0.33</sub>GaN/GaN junction of Krishnamoorthy et al.
+(APL 97, 203502, 2010) 2.1 kA/cm² at −1 V against 118 A/cm² measured, whose contacts and series resistance are not modelled. With
+thermionic emission and tunneling along every path also on, a GaN tunnel junction can stall above ~1 kA/cm²; tunneling at interfaces
+then works.</li>
 <li><b>Interface tunneling</b> (Tunneling menu: <i>at interfaces (fast)</i>): the local thermionic-field-emission model
 used by commercial device simulators (K. Yang, J. R. East and G. I. Haddad, Solid-State Electron. 36, 321, 1993). At each
 heterointerface the thermionic flux is multiplied by 1 + δ, δ = (1/kT)∫exp((E<sub>top</sub>−E)/kT) T(E) dE from the
@@ -338,7 +354,7 @@ versus composition.</p>
 
 <h2>Known limitations (version 0.3)</h2>
 <ul>
-<li>Bias: thermionic emission and tunneling are optional and intraband only (no band-to-band tunneling); constant mobilities, no quantum states under bias, no MOS gates.</li>
+<li>Bias: thermionic emission, tunneling and band-to-band tunneling are optional; band-to-band is direct-gap only with no trap-assisted valley current; constant mobilities, no quantum states under bias, no MOS gates.</li>
 <li>Carriers are classical unless the Quantum switch is on; with it, quantization uses the single-band effective-mass model
 (no k·p valence-band mixing, no nonparabolicity, no excitons).</li>
 <li>Nitrides: one valence band with an effective DOS mass; its edge is the top of the three strained valence bands (heavy, light or crystal-field hole, whichever is highest).</li>

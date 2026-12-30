@@ -1,0 +1,59 @@
+{
+ "name": "GaAs Esaki tunnel diode",
+ "temperature": 300,
+ "substrate": {
+  "material": "GaAs",
+  "x": 0,
+  "y": 0
+ },
+ "orientation": {
+  "theta": 0,
+  "preset": "c"
+ },
+ "polarization": {
+  "scale": 1.0,
+  "spontaneous": true,
+  "piezo": true
+ },
+ "top_contact": {
+  "type": "ohmic",
+  "barrier": 1.0
+ },
+ "bottom_contact": {
+  "type": "ohmic"
+ },
+ "stack": [
+  {
+   "kind": "layer",
+   "name": "p++ GaAs",
+   "material": "GaAs",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 50,
+   "doping_type": "p",
+   "doping": 1e+20,
+   "Ea": null,
+   "relaxed": false
+  },
+  {
+   "kind": "layer",
+   "name": "n++ GaAs",
+   "material": "GaAs",
+   "x": 0,
+   "y": 0,
+   "x_end": null,
+   "y_end": null,
+   "thickness": 50,
+   "doping_type": "n",
+   "doping": 5e+19,
+   "Ea": null,
+   "relaxed": false
+  }
+ ],
+ "notes": "p++ 1e20 / n++ 5e19 GaAs. Turn on Band-to-band in the Bias tab and sweep -0.5 to 1.2 V in 0.02 V steps: Esaki peak near 0.1 V, negative differential resistance, valley near 0.5 V, then diffusion current.",
+ "bias": {
+  "btbt": true
+ }
+}

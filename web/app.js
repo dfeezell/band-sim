@@ -15,6 +15,7 @@ const EXAMPLES = [
   { sec: "MOS capacitors", file: "si_sige_pmos_channel.band.json", label: "SiGe buried p-channel MOS (compressive SiGe on Si)" },
   { sec: "MOS capacitors", file: "si_sige_strained_si_modfet.band.json", label: "Strained-Si n-MODFET on relaxed Si₀.₇Ge₀.₃" },
   { sec: "MOS capacitors", file: "gan_mos_hemt.band.json", label: "GaN MOS-HEMT: Ni / Al₂O₃ / AlGaN / GaN" },
+  { sec: "GaAs and InP", file: "gaas_esaki_diode.band.json", label: "GaAs Esaki tunnel diode (p++/n++, band-to-band)" },
   { sec: "GaAs and InP", file: "gaas_ingaas_qw.band.json", label: "InGaAs/GaAs quantum wells in a pin diode (compressive strain)" },
   { sec: "GaAs and InP", file: "inp_ingaasp_mqw.band.json", label: "InGaAsP/InP MQW pin (1.55 µm style)" },
   { sec: "GaAs and InP", file: "inp_ingaas_inalas_hemt.band.json", label: "InAlAs/InGaAs/InP HEMT" },
@@ -249,6 +250,7 @@ function initToolbar() {
   g("#bi-te", (el) => (bOf().thermionic = el.checked));
   g("#bi-tun", (el) => (bOf().tunnel = el.checked));
   g("#bi-tunm", (el) => (bOf().tunnel_model = el.value));
+  g("#bi-btbt", (el) => (bOf().btbt = el.checked));
   [["#bi-rct", "rc_top"], ["#bi-rcb", "rc_bottom"], ["#bi-rs", "r_ohm"], ["#bi-area", "area"]].forEach(([id, k]) =>
     g(id, (el) => { const v = Math.max(0, parseFloat(el.value) || 0); el.value = v ? String(v) : ""; bOf()[k] = v; }));
   g("#g-q-x0", (el) => (qOf().x0 = Math.max(0, +el.value || 0)));
@@ -334,6 +336,7 @@ function syncToolbar() {
   $("#g-q-kp").checked = !!q.hole_kp;
   $("#bi-te").checked = !!(d.bias && d.bias.thermionic);
   $("#bi-tun").checked = !!(d.bias && d.bias.tunnel);
+  $("#bi-btbt").checked = !!(d.bias && d.bias.btbt);
   $("#bi-tunm").value = (d.bias && d.bias.tunnel_model) || "full";
   if (d.bias && +d.bias.r_series && !+d.bias.r_ohm) {   // v0.3.26 designs: series resistance in ohm cm^2 -> ohm at the device area
     d.bias.r_ohm = +d.bias.r_series / (+d.bias.area || 1e-3); delete d.bias.r_series;

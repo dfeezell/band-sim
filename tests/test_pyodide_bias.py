@@ -32,3 +32,12 @@ def test_semipolar_led_interface_tunnelling_in_pyodide():
                          capture_output=True, text=True, timeout=900).stdout
     assert "ERR" not in out, out
     assert "J [" in out, out
+
+
+@pytest.mark.parametrize("ex,vmax", [("gaas_esaki_diode", "0.5"), ("gan_tunnel_junction", "1.0")])
+def test_band_to_band_in_pyodide(ex, vmax):
+    out = subprocess.run(["node", str(ROOT / "tests/pyodide/run_bias.mjs"), DIR, str(ROOT),
+                          str(ROOT / f"examples/{ex}.band.json"), vmax, "btbt"],
+                         capture_output=True, text=True, timeout=900).stdout
+    assert "ERR" not in out, out
+    assert "J [" in out and "0.00e+00" in out, out

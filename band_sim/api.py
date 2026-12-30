@@ -15,7 +15,7 @@ from .materials import VACUUM_VM
 from .poisson import solve
 from . import quantum as QM
 
-VERSION = "0.3.29"
+VERSION = "0.3.30"
 
 
 def _clean(v):
@@ -619,6 +619,9 @@ def bias_start(design):
             notes.append("Interface tunnelling does not describe tunnelling through whole barriers thinner than 5 nm ("
                          + ", ".join(dict.fromkeys(thin)) + "): it underestimates their current, by up to 30x for a 3 nm "
                          "AlGaN barrier. Use tunnelling along every path for these.")
+    if dev.btbt and dev.tunnel and (dev.te_n is not None or dev.te_p is not None):
+        notes.append("Band-to-band tunnelling with thermionic emission and tunnelling along every path can stall at high "
+                     "current (a GaN tunnel junction above ~1 kA/cm2). If it does, set tunnelling to 'at interfaces'.")
     return dict(notes=notes, x=st["x"], layers=[dict(label=L["label"], start=L["start"], end=L["end"]) for L in st["layers"]],
                 params=[dict(label=L["label"], material=L["material"], **{k: v for k, v in tp.items() if k != "tau"})
                         for L, tp in zip(st["layers"], dev.cp["params"])],

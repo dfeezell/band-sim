@@ -16,7 +16,8 @@ try {
   console.log("J", py.runPython(`
 import sys, json, numpy as np; sys.path.insert(0, "/home/pyodide")
 from band_sim import api
-d = json.loads(djson); d["bias"] = {"thermionic": True, "tunnel": True, "tunnel_model": model}
+d = json.loads(djson)
+d["bias"] = {"btbt": True} if model == "btbt" else {"thermionic": True, "tunnel": True, "tunnel_model": model}
 r = api.bias(d, list(np.arange(0, vmax + 1e-9, 0.25)))
 str(["%.2e" % j for j in r["J"]])`));
 } catch (e) { console.log("ERR", String(e).split("\n").slice(-4).join("\n")); }
